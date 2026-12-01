@@ -15,3 +15,4 @@ shots/env/*
 !shots/env/after-low/
 !shots/env/sim-test-after.txt
 shots/kit/
+shots/ui/

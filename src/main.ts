@@ -7,6 +7,8 @@ import { createActors } from './render/actors/index';
 import { createGameCamera } from './render/camera';
 import { createDirector } from './render/director';
 import { createLocalArena } from './net/local';
+import { createTrainingArena } from './net/training';
+import { loadProfile } from './ui/store';
 import { createUI } from './ui/index';
 import { mountFighterPreview } from './fighter-preview';
 import { surfaceY } from './shared/map';
@@ -28,7 +30,13 @@ export async function boot(mode: 'game' | 'broadcast') {
   const ctx = createRenderContext(app, quality);
 
   setLoad(0.1, 'Starting arena');
-  const link = createLocalArena();
+  const params = new URLSearchParams(location.search);
+  const training = mode === 'game' && params.get('training') === '1';
+  const link = training ? createTrainingArena() : createLocalArena();
+  if (training) {
+    const pr = loadProfile();
+    link.join({ name: pr.name, cosmetics: pr.cosmetics, personality: pr.personality, control: 'manual' });
+  }
 
   setLoad(0.25, 'Building island');
   const world = await createWorld(ctx);
@@ -119,7 +127,14 @@ export async function boot(mode: 'game' | 'broadcast') {
   const ui = createUI({
     root: document.getElementById('ui')!,
     link,
-    mode,
+    mode: training ? 'training' : mode,
+    onStartTraining: () => { location.href = location.pathname + '?training=1'; },
+    onExitTraining: (next) => { location.href = location.pathname + (next === 'play' ? '?play=1' : ''); },
+    worldToScreen: (v) => {
+      const p3 = new THREE.Vector3(v.x, surfaceY(v.x, v.z) + 1.0, v.z).project(ctx.camera);
+      const visible = p3.z < 1 && Math.abs(p3.x) <= 1 && Math.abs(p3.y) <= 1;
+      return { x: (p3.x * 0.5 + 0.5) * innerWidth, y: (-p3.y * 0.5 + 0.5) * innerHeight, visible };
+    },
     screenToGround: (x, y) => {
       const local = link.localFighterId;
       const f = local !== null ? link.latest().fighters.find((q) => q.id === local) : undefined;
@@ -143,6 +158,13 @@ export async function boot(mode: 'game' | 'broadcast') {
     onSpectateTarget: (id) => { followId = id; if (id !== null) director.force(id); },
   });
 
+  // coming back from training with "Play a real match": queue for the next match right away
+  if (!training && mode === 'game' && params.get('play') === '1') {
+    const pr = loadProfile();
+    link.join({ name: pr.name, cosmetics: pr.cosmetics, personality: pr.personality, control: pr.control });
+    ui.show('lobby');
+    history.replaceState(null, '', location.pathname);
+  }
   loader?.classList.add('done');
   setTimeout(() => loader?.remove(), 900);
   window.__ready = true;

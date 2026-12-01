@@ -41,6 +41,26 @@ function suit(kind: WeaponKind, d: number): number {
   if (kind === 'rifle') return d < 8 ? 0.8 : 1.0;
   return d < 20 ? 0.55 : 0.4; // pistol
 }
+/**
+ * Optional handicap / scripting for a Brain (training scenario only). A Brain without tuning (the default,
+ * used by every real match) behaves exactly as before: every tuned code path is guarded by `this.tune`.
+ */
+export interface BrainTuning {
+  /** multiplies the reaction delay before firing at a newly seen enemy (>1 = slower) */
+  reactionMul?: number;
+  /** multiplies the aim error (>1 = worse aim) */
+  aimErrorMul?: number;
+  /** minimum seconds between trigger pulls (lower fire-rate usage) */
+  fireGap?: number;
+  /** stay near this point: hold here when idle, never chase / engage enemies farther than `leash` from it */
+  home?: Vec2;
+  leash?: number;
+  /** only these fighter ids are treated as enemies (everyone else is ignored) */
+  onlyTargets?: number[];
+  /** simple scripted decisions: fight any visible enemy inside the leash, otherwise heal / hold at home */
+  simple?: boolean;
+}
+
 function angDiff(a: number, b: number) { const d = a - b; return Math.atan2(Math.sin(d), Math.cos(d)); }
 function dist(a: Vec2, b: Vec2) { return Math.hypot(a.x - b.x, a.z - b.z); }
 
@@ -85,6 +105,7 @@ export class Brain {
   private heatOffset = 0;
   private initiateAt = 0;
   private unprovoked = false;
+  private tune: BrainTuning | null = null;
 
   constructor(readonly id: number, personality: Personality, seed: number) {
     this.personality = personality;
@@ -93,6 +114,10 @@ export class Brain {
     this.heatOffset = this.rng.range(-20, 20);
     this.thinkT = ((id % 10) / 10) * AI.thinkInterval; // stagger thinking across fighters
   }
+
+  /** optional handicap (training only); null restores the default behaviour */
+  setTuning(t: BrainTuning | null) { this.tune = t ? { ...t, onlyTargets: t.onlyTargets ? t.onlyTargets.slice() : undefined } : null; this.reset(); this.mem.clear(); }
+  get tuning(): BrainTuning | null { return this.tune; }
 
   /** forget plans (used on control hand-over); fighter state is never touched */
   reset() { this.path = null; this.pathDest = null; this.goal = { kind: 'explore', pos: null }; this.target = -1; this.initialized = false; this.stuckN = 0; }
@@ -119,6 +144,7 @@ export class Brain {
     this.visible.length = 0;
     for (const o of world.fighters) {
       if (o.id === me.id || !o.alive) continue;
+      if (this.tune?.onlyTargets && !this.tune.onlyTargets.includes(o.id)) continue;
       if (!this.canSee(me, o)) { const m = this.mem.get(o.id); if (m) m.visible = false; continue; }
       this.see(o, world.time);
       this.visible.push(o.id);
@@ -128,9 +154,9 @@ export class Brain {
   private see(o: FighterState, t: number) {
     let m = this.mem.get(o.id);
     if (!m) {
-      m = { x: o.pos.x, z: o.pos.z, t, hp: o.hp + o.armor, visible: true, firstSeen: t, reactAt: t + this.rng.range(AI.reactionMin, AI.reactionMax), roll: this.rng.next() };
+      m = { x: o.pos.x, z: o.pos.z, t, hp: o.hp + o.armor, visible: true, firstSeen: t, reactAt: t + this.rng.range(AI.reactionMin, AI.reactionMax) * (this.tune?.reactionMul ?? 1), roll: this.rng.next() };
       this.mem.set(o.id, m);
-    } else if (t - m.t > 2.5) { m.firstSeen = t; m.reactAt = t + this.rng.range(AI.reactionMin, AI.reactionMax); }
+    } else if (t - m.t > 2.5) { m.firstSeen = t; m.reactAt = t + this.rng.range(AI.reactionMin, AI.reactionMax) * (this.tune?.reactionMul ?? 1); }
     m.x = o.pos.x; m.z = o.pos.z; m.t = t; m.hp = o.hp + o.armor; m.visible = true;
   }
   private refreshTarget(world: AiWorld) {
@@ -142,6 +168,7 @@ export class Brain {
   private senseEvents(world: AiWorld) {
     const me = world.self;
     for (const e of world.events) {
+      if (this.tune?.onlyTargets && ((e.t === 'damage' && !this.tune.onlyTargets.includes(e.source)) || (e.t === 'shot' && !this.tune.onlyTargets.includes(e.shooter)))) continue;
       if (e.t === 'damage' && e.target === me.id && e.source >= 0) {
         this.hurtAt = world.time; this.hurtBy = e.source;
       } else if (e.t === 'shot' && e.shooter !== me.id) {
@@ -149,7 +176,7 @@ export class Brain {
         const d = dist(e.from, me.pos);
         if (d < AI.hearRange || e.hit === me.id) {
           let m = this.mem.get(e.shooter);
-          if (!m) { m = { x: e.from.x, z: e.from.z, t: world.time, hp: 150, visible: false, firstSeen: world.time, reactAt: world.time + this.rng.range(AI.reactionMin, AI.reactionMax) + 0.15, roll: this.rng.next() }; this.mem.set(e.shooter, m); }
+          if (!m) { m = { x: e.from.x, z: e.from.z, t: world.time, hp: 150, visible: false, firstSeen: world.time, reactAt: world.time + this.rng.range(AI.reactionMin, AI.reactionMax) * (this.tune?.reactionMul ?? 1) + 0.15, roll: this.rng.next() }; this.mem.set(e.shooter, m); }
           else if (!m.visible) { m.x = e.from.x; m.z = e.from.z; m.t = world.time; }
         }
       }
@@ -172,7 +199,31 @@ export class Brain {
     return false;
   }
 
+  /** scripted decision for tuned 'simple' brains: fight inside the leash, else heal / hold at home */
+  private thinkSimple(world: AiWorld) {
+    const me = world.self, t = world.time, tu = this.tune!;
+    const home = tu.home ?? me.pos, leash = tu.leash ?? Infinity;
+    let bestT = -1, bd = Infinity;
+    for (const id of this.visible) {
+      const m = this.mem.get(id)!;
+      if (Math.hypot(m.x - home.x, m.z - home.z) > leash) continue;
+      const d = Math.hypot(m.x - me.pos.x, m.z - me.pos.z);
+      if (d < bd) { bd = d; bestT = id; }
+    }
+    if (bestT < 0 && t - this.hurtAt < 2 && this.mem.has(this.hurtBy) && world.fighters[this.hurtBy]?.alive) {
+      const m = this.mem.get(this.hurtBy)!;
+      if (Math.hypot(m.x - home.x, m.z - home.z) <= leash) bestT = this.hurtBy;
+    }
+    this.target = bestT;
+    const tm = bestT >= 0 ? this.mem.get(bestT) : undefined;
+    if (tm && this.hasAmmo(me)) { this.goal = { kind: 'engage', target: bestT, pos: { x: tm.x, z: tm.z } }; return; }
+    if (me.healT > 0 || (me.medkits > 0 && me.hp < F.maxHp - 15) || (me.shields > 0 && me.armor < F.maxArmor - 12)) { this.goal = { kind: 'heal', pos: null }; return; }
+    const keep = this.goal.kind === 'hold' && this.goal.pos && Math.hypot(this.goal.pos.x - home.x, this.goal.pos.z - home.z) < 4;
+    this.goal = { kind: 'hold', pos: keep ? this.goal.pos : { x: home.x, z: home.z }, until: t + 9999 };
+  }
+
   private think(world: AiWorld) {
+    if (this.tune?.simple) { this.thinkSimple(world); return; }
     const me = world.self, t = world.time, z = world.zone, w = this.w;
     const hpTot = me.hp + me.armor;
     const str = this.strength(me);
@@ -659,7 +710,7 @@ export class Brain {
         this.aimErrT = this.rng.range(0.25, 0.55);
         const tMoving = tf ? Math.hypot(tf.vel.x, tf.vel.z) > 1 : false;
         const sMoving = Math.hypot(mx, mz) > 0.2;
-        this.aimErrTarget = (this.rng.next() + this.rng.next() + this.rng.next() - 1.5) * 2 * AI.aimErrorBase * (tMoving ? 1.25 : 1) * (sMoving ? 1.15 : 1);
+        this.aimErrTarget = (this.rng.next() + this.rng.next() + this.rng.next() - 1.5) * 2 * AI.aimErrorBase * (this.tune?.aimErrorMul ?? 1) * (tMoving ? 1.25 : 1) * (sMoving ? 1.15 : 1);
       }
       // drift toward the new error instead of snapping (no visible twitch, same accuracy statistics)
       this.aimErr += (this.aimErrTarget - this.aimErr) * (1 - Math.exp(-dt / 0.12));
@@ -672,7 +723,8 @@ export class Brain {
         const opening = t - this.hurtAt > 4 && t - this.lastShotAt > 3;
         const inRange = td < (opening ? fireRange * 0.7 : fireRange);
         const onTarget = Math.abs(angDiff(desired, this.aimCur)) < Math.max(0.07, Math.atan2(1.1, td));
-        if (inRange && onTarget) { inp.fire = true; this.lastShotAt = t; }
+        const gapOk = !this.tune?.fireGap || t - this.lastShotAt >= this.tune.fireGap;
+        if (inRange && onTarget && gapOk) { inp.fire = true; this.lastShotAt = t; }
         if (wnow.mag === 0 && me.reloadT <= 0) inp.reload = true;
       }
       // dodge when being hit hard

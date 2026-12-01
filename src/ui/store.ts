@@ -74,3 +74,8 @@ export function loadProfile(): Profile {
   };
 }
 export const saveProfile = (p: Profile) => save(PKEY, p);
+
+// First-launch offer ("New here?") — shown on the very first visit only; any choice sets the flag for good.
+const IKEY = 'miniroyale.intro.v1';
+export function isFirstRun(): boolean { try { return !localStorage.getItem(IKEY); } catch { return false; } }
+export function markIntroSeen() { try { localStorage.setItem(IKEY, '1'); } catch { /* private mode */ } }

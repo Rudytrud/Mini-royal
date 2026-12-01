@@ -3,7 +3,7 @@ import type { ArenaLink, Quality } from '../render/contracts';
 import type { Cosmetics, Vec2 } from '../shared/types';
 
 export type ScreenId =
-  | 'menu' | 'lobby' | 'hud' | 'results' | 'spectate' | 'broadcast' | 'settings' | 'leaderboard';
+  | 'menu' | 'lobby' | 'hud' | 'results' | 'spectate' | 'broadcast' | 'settings' | 'leaderboard' | 'howto';
 
 /** Returned (optionally) by mountFighterPreview so the UI can push cosmetic changes / clean up. */
 export interface FighterPreviewHandle {
@@ -27,8 +27,11 @@ export interface UIOptions {
   onQualityChange?: (q: Quality) => void;
   /** World point the minimap should centre on when spectating (camera focus). Defaults to the followed fighter. */
   getMinimapFocus?: () => Vec2 | null;
-  /** 'game' (default) = menu → lobby → match flow. 'broadcast' = 16:9 capture overlay only, no input. */
-  mode?: 'game' | 'broadcast';
+  /**
+   * 'game' (default) = menu → lobby → match flow. 'broadcast' = 16:9 capture overlay only, no input.
+   * 'training' = straight to the HUD with the training step card (also implied when isTrainingLink(link)).
+   */
+  mode?: 'game' | 'broadcast' | 'training';
   /** Fighter the automated director/camera is featuring (broadcast + auto spectate). */
   getFeaturedFighter?: () => number | null;
   /** UI changed screen — the orchestrator should switch camera mode (menu / player / spectate / broadcast). */
@@ -39,6 +42,21 @@ export interface UIOptions {
   inputMode?: 'auto' | 'touch' | 'desktop';
   /** Initial screen (default 'menu', or 'broadcast' in broadcast mode). */
   initialScreen?: ScreenId;
+  /**
+   * Menu / How to Play / first-run offer "Training" buttons call this. The orchestrator reloads with ?training=1.
+   * Fallback when absent: navigate to `?training=1` on the current page.
+   */
+  onStartTraining?: () => void;
+  /**
+   * Training overlay: Exit Training ('menu'), the completion panel's "Play a real match" ('play') and
+   * "Back to menu" ('menu'). Fallback when absent: navigate to the page without query string.
+   */
+  onExitTraining?: (next?: 'menu' | 'play') => void;
+  /**
+   * World point → viewport pixels (clientX/Y space) with `visible` = in front of the camera and inside the
+   * viewport. Training uses it for the on-screen marker ring / edge arrow. Optional: no pointer without it.
+   */
+  worldToScreen?: (v: Vec2) => { x: number; y: number; visible: boolean };
 }
 
 export interface UIHandle {

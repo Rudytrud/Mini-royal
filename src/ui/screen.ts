@@ -19,6 +19,8 @@ export interface Ctx {
   /** Queue for the next match with the saved profile. */
   join(): void;
   queued: boolean;
+  /** Start the guided training scenario (opts.onStartTraining, or ?training=1). */
+  startTraining(): void;
   /** Spectate target (null = director's choice). */
   follow: number | null;
   setFollow(id: number | null): void;

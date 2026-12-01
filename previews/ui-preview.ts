@@ -1,6 +1,9 @@
 // UI preview harness. Everything here is MOCK data for screenshots — never shipped in the game.
-// ?screen=menu|lobby|hud|hud-mobile|results|spectate|broadcast|settings|leaderboard
+// ?screen=menu|lobby|hud|hud-mobile|results|spectate|broadcast|settings|leaderboard|howto|training
 //   &online=1 (LIVE pill)  &winner=1 (broadcast winner)  &prep=1  &dead=1  &ai=1  &map=1  &pick=1  &lowhp=1  &outside=1
+//   &touch=1 (touch controls)  &firstrun=1 (menu: first-visit offer)  &page=N (howto page, 1-based)
+//   training: &step=N (active step index)  &done=1 (completion panel)  &list=1 (step list open)
+//             &offscreen=1 (marker off-screen → edge arrow)  &check=MS (complete the active step after MS)
 //
 // ONE coherent mock match (Match 12). A fixed elimination log drives every screen, so placements, alive counts,
 // kills and damage always agree:
@@ -12,6 +15,8 @@ import { createUI } from '../src/ui/index';
 import { drawMap } from '../src/ui/minimap';
 import { mountFighterPreview } from '../src/fighter-preview';
 import type { ArenaLink } from '../src/render/contracts';
+import type { TrainingLink, TrainingStepState } from '../src/net/training-types';
+import type { Vec2 } from '../src/shared/types';
 import type { FighterState, GameEvent, MatchSnapshot, FighterInput, LootItem, MatchPhase, CharacterId, Personality, WeaponKind } from '../src/shared/types';
 import { CHARACTER_IDS, PERSONALITIES } from '../src/shared/types';
 import { BALANCE } from '../src/shared/balance';
@@ -25,6 +30,8 @@ try {
   localStorage.setItem(k, JSON.stringify({ ...p, name: PLAYER_NAME, cosmetics: { character: CHARACTER_IDS[0], tint: 0, backpack: 0 } }));
 } catch { /* private mode */ }
 const screen = (q.get('screen') || 'menu') as string;
+// first-run offer only when asked for, so the existing menu shots stay as they were
+try { if (q.get('firstrun') === '1') localStorage.removeItem('miniroyale.intro.v1'); else localStorage.setItem('miniroyale.intro.v1', '1'); } catch { /* private mode */ }
 const NAMES = ['Viper', 'Mesa', 'Titan', 'Juniper', 'Bolt', 'Nova', 'Quill', 'Rook', 'Ember', 'Moss', 'Kestrel', 'Pike', 'Sable', 'Drift', 'Onyx', 'Fable', 'Vale', 'Brick', 'Cinder', 'Wren', 'Atlas', 'Pebble', 'Rune', 'Scout', 'Tango', 'Hollow', 'Mint', 'Comet', 'Gale', 'Ridge', 'Echo'];
 const ME = 0, WINNER = 4; // Juniper
 
@@ -144,6 +151,48 @@ class MockLink implements ArenaLink {
   onEvents(cb: (ev: GameEvent[], s: MatchSnapshot) => void) { this.cbs.push(cb); }
 }
 
+// MOCK training scenario: fixed step list, statuses from the URL. The real one is src/net/training.ts.
+const T_STEPS: Omit<TrainingStepState, 'status'>[] = [
+  { id: 'move', title: 'Walk to the marker', touch: 'Drag on the left side of the screen to walk to the gold ring.', desktop: 'Use W A S D to walk to the gold ring.' },
+  { id: 'pickup_weapon', title: 'Pick up a weapon', touch: 'Walk up to the glowing rifle and tap the Pick up card.', desktop: 'Walk up to the glowing rifle and press E.' },
+  { id: 'open_chest', title: 'Open the loot chest', touch: 'Walk up to the chest and tap Open.', desktop: 'Walk up to the chest and press E.' },
+  { id: 'collect', title: 'Grab the loot', touch: 'Walk over the ammo, medkit and armor that spilled out.', desktop: 'Walk over the ammo, medkit and armor that spilled out.', progress: '2/3' },
+  { id: 'shoot_dummies', title: 'Hit the dummies', touch: 'Face a target dummy and hold the fire button. Eliminate 2 target dummies.', desktop: 'Aim with the mouse and click to shoot both dummies.', progress: '1/2' },
+  { id: 'reload', title: 'Reload', touch: 'Tap the Reload button next to Fire.', desktop: 'Press R to reload.' },
+  { id: 'dodge', title: 'Dodge', touch: 'Tap the Dodge button to roll.', desktop: 'Press Space to roll.' },
+  { id: 'heal', title: 'Heal up', touch: 'Tap the medkit slot and wait for it to finish.', desktop: 'Press Q to use a medkit and wait for it to finish.' },
+  { id: 'ai_mode', title: 'Try AI mode', touch: 'Tap the control button (top left) to let the AI fight, then tap again.', desktop: 'Press T to let the AI fight, then press T again.' },
+  { id: 'bots', title: 'Beat the practice bots', touch: 'Three easy bots are coming for you. Eliminate all 3! If you go down, you respawn right here.', desktop: 'Three easy bots are coming for you. Eliminate all 3! If you go down, you respawn right here.', progress: '0/3' },
+  { id: 'done', title: 'Done', touch: '', desktop: '' },
+];
+class MockTrainingLink extends MockLink implements TrainingLink {
+  readonly training = true as const;
+  private st: TrainingStepState[];
+  private cur: number;
+  private stepCbs: (() => void)[] = [];
+  constructor(start: number, private offscreen: boolean) {
+    super('battle', 0, true, 0);
+    this.cur = start;
+    const me = this.latest().fighters[0]; me.swapCandidate = null; this.latest().loot = [];
+    this.st = T_STEPS.map((x, i) => ({ ...x, status: i < start ? (i === 2 ? 'skipped' : 'done') : i === start ? 'active' : 'pending' }));
+  }
+  get finished() { return this.cur >= this.st.length - 1; }
+  steps() { return this.st; }
+  current() { return this.cur; }
+  marker(): Vec2 | null { return this.finished ? null : this.offscreen ? { x: 46, z: -64 } : { x: -6, z: -15 }; }
+  onStep(cb: () => void) { this.stepCbs.push(cb); }
+  private fire() { for (const c of this.stepCbs) c(); }
+  complete(skip = false) {
+    if (this.finished) return;
+    this.st[this.cur].status = skip ? 'skipped' : 'done';
+    this.cur++;
+    this.st[this.cur].status = this.st[this.cur].id === 'done' ? 'done' : 'active';
+    this.fire();
+  }
+  skipStep() { this.complete(true); }
+  restart() { this.cur = 0; this.st.forEach((x, i) => { x.status = i === 0 ? 'active' : 'pending'; }); this.fire(); }
+}
+
 // static diorama-ish background from the shared map (NOT the 3D world)
 // Flat canvas with a 2D scanline perspective (no CSS 3D transforms — those break headless compositing).
 const world = document.getElementById('world') as HTMLCanvasElement;
@@ -176,8 +225,11 @@ if (phase === 'lobby' || phase === 'prep') { elims = 0; feedFrom = 0; }
 else if (phase === 'results') { elims = LOG.length; feedFrom = LOG.length - 3; }
 else if (screen === 'spectate' || ((isHud || screen === 'leaderboard') && dead)) { elims = 29; feedFrom = isHud ? 28 : 26; }
 const withMe = isHud || screen === 'results' || screen === 'spectate' || screen === 'leaderboard';
-const link = new MockLink(phase, elims, withMe, feedFrom);
-const mode = screen === 'broadcast' ? 'broadcast' : 'game';
+const isTraining = screen === 'training';
+const link = isTraining
+  ? new MockTrainingLink(q.get('done') === '1' ? T_STEPS.length - 1 : +(q.get('step') ?? 4), q.get('offscreen') === '1')
+  : new MockLink(phase, elims, withMe, feedFrom);
+const mode = screen === 'broadcast' ? 'broadcast' : isTraining ? 'training' : 'game';
 const ui = createUI({
   root: document.getElementById('ui')!, link,
   screenToGround: (px, py) => ({ x: -14 + (px - innerWidth / 2) / 14, z: -22 + (py - innerHeight / 2) / 10 }),
@@ -186,9 +238,21 @@ const ui = createUI({
   getFeaturedFighter: () => (screen === 'broadcast' || screen === 'spectate' ? WINNER : null),
   inputMode: screen === 'hud-mobile' || q.get('touch') === '1' ? 'touch' : 'desktop',
   mode,
+  onStartTraining: () => location.assign('?screen=training&step=0' + (q.get('touch') === '1' ? '&touch=1' : '')),
+  onExitTraining: (next) => { console.log('exit training →', next ?? 'menu'); location.assign(next === 'play' ? '?screen=lobby' : '?screen=menu'); },
+  // inverse of screenToGround above (mock camera)
+  worldToScreen: (v) => {
+    const x = innerWidth / 2 + (v.x + 14) * 14, y = innerHeight / 2 + (v.z + 22) * 10;
+    return { x, y, visible: x >= 0 && y >= 0 && x <= innerWidth && y <= innerHeight };
+  },
 });
 if (screen === 'settings') { ui.show('menu'); ui.toggleSettings(true); }
 else if (screen === 'hud-mobile') ui.show('hud');
+else if (screen === 'howto') { ui.show('howto'); for (let n = 1; n < +(q.get('page') ?? 1); n++) window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowRight' })); }
+else if (isTraining) {
+  if (q.get('list') === '1') setTimeout(() => (document.querySelector('.mr-tr-listbtn') as HTMLElement | null)?.click(), 300);
+  if (q.get('check')) setTimeout(() => (link as MockTrainingLink).complete(), +q.get('check')!);
+}
 else if (screen !== 'broadcast') ui.show(screen as 'menu');
 (window as unknown as { __ui: unknown; __link: unknown }).__ui = ui; (window as unknown as { __link: unknown }).__link = link;
 void BALANCE;

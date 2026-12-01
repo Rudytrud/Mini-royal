@@ -29,6 +29,29 @@ export interface RosterEntry {
   personality: Personality;
   cosmetics: Cosmetics;
   clientId?: string;
+  /** optional fixed spawn point (scripted scenarios such as training); default: shuffled MAP.spawns */
+  spawnAt?: Vec2;
+  /** optional initial facing (radians); default: toward the island center */
+  facing?: number;
+  /** optional starting weapon slots (null = empty); default: BALANCE.loot.startWeapon in slot 0 */
+  weapons?: (WeaponInstance | null)[];
+  /** optional starting ammo; default: BALANCE.loot.startAmmo */
+  ammo?: Record<AmmoKind, number>;
+}
+
+/** Optional, additive simulation options. The real match never sets these (defaults = real game rules). */
+export interface SimulationOptions {
+  seed: number;
+  matchNumber: number;
+  roster: RosterEntry[];
+  /** generate the seeded floor loot (default true) */
+  floorLoot?: boolean;
+  /** zone never advances and never damages anyone (default false) */
+  zoneFrozen?: boolean;
+  /** the match never ends (no last-alive win, no hard limit) (default false) */
+  endless?: boolean;
+  /** seconds without input before AI takes over a manual human (default SIM.disconnectTimeout) */
+  disconnectTimeout?: number;
 }
 
 /**
@@ -92,29 +115,41 @@ export class Simulation {
   private world: AiWorld;
   private crateOpen = new Set<number>();
   private deathCause = new Map<number, number>();
+  readonly zoneFrozen: boolean;
+  readonly endless: boolean;
+  private disconnectTimeout: number;
 
-  constructor(opts: { seed: number; matchNumber: number; roster: RosterEntry[] }) {
+  constructor(opts: SimulationOptions) {
     this.seed = opts.seed >>> 0;
     this.matchNumber = opts.matchNumber;
     this.rng = new Rng(this.seed ^ 0x9e3779b9);
     const lootRng = new Rng(this.seed ^ 0x51ed270b);
     this.fac = new LootFactory(lootRng);
-    this.loot = generateFloorLoot(lootRng, this.fac);
+    this.loot = opts.floorLoot === false ? [] : generateFloorLoot(lootRng, this.fac);
     this.zone = new Zone(new Rng(this.seed ^ 0x2545f491));
+    this.zoneFrozen = !!opts.zoneFrozen;
+    this.endless = !!opts.endless;
+    this.disconnectTimeout = opts.disconnectTimeout ?? SIM.disconnectTimeout;
+    if (this.zoneFrozen) {
+      // a huge, static circle: nobody is ever outside it
+      const z = this.zone.state;
+      z.center = { x: 0, z: 0 }; z.nextCenter = { x: 0, z: 0 }; z.radius = z.nextRadius = 1000; z.shrinking = false; z.timeToNext = 0; z.dps = 0;
+    }
     const spawnRng = new Rng(this.seed ^ 0x1b873593);
     const spawns = spawnRng.shuffle(MAP.spawns.slice()).slice(0, opts.roster.length);
     opts.roster.forEach((r, id) => {
-      const sp = spawns[id % spawns.length];
+      const sp = r.spawnAt ?? spawns[id % spawns.length];
       const sw = BALANCE.loot.startWeapon;
       const weapons: (WeaponInstance | null)[] = new Array(BALANCE.inventory.weaponSlots).fill(null);
-      weapons[0] = { kind: sw.kind, rarity: sw.rarity, mag: W[sw.kind].magSize };
-      const face = Math.atan2(-sp.z, -sp.x);
+      if (r.weapons) r.weapons.slice(0, weapons.length).forEach((w, i) => { weapons[i] = w ? { ...w } : null; });
+      else weapons[0] = { kind: sw.kind, rarity: sw.rarity, mag: W[sw.kind].magSize };
+      const face = r.facing ?? Math.atan2(-sp.z, -sp.x);
       this.fighters.push({
         id, name: r.owner === 'human' ? sanitizeName(r.name) : r.name, owner: r.owner, control: r.control,
         personality: r.personality, cosmetics: { ...r.cosmetics },
         pos: { x: sp.x, z: sp.z }, vel: { x: 0, z: 0 }, facing: face, aim: face,
         hp: F.maxHp, armor: 0, alive: true, weapons, activeSlot: 0,
-        ammo: { ...BALANCE.loot.startAmmo }, medkits: 0, shields: 0,
+        ammo: { ...(r.ammo ?? BALANCE.loot.startAmmo) }, medkits: 0, shields: 0,
         kills: 0, damageDealt: 0, placement: 0, eliminatedAt: -1,
         reloadT: 0, fireCooldown: 0, dodgeT: 0, dodgeCooldown: 0, healT: 0, healKind: null,
         spawnProtectT: F.spawnProtect, hitFlashT: 0, anim: 'idle', inBuilding: insideBuilding(sp.x, sp.z),
@@ -182,13 +217,60 @@ export class Simulation {
     this.rt[fighterId].clientId = undefined;
   }
 
+  // ------------------------------------------------------------------ scripted-scenario helpers (authoritative)
+  // Used only by scripted scenarios (src/net/training.ts). The real match never calls these.
+  /** set a fighter's health directly (clamped to 1..maxHp; use damage() to eliminate) */
+  setHp(fighterId: number, hp: number): void {
+    const f = this.fighters[fighterId]; if (!f || !f.alive) return;
+    f.hp = Math.max(1, Math.min(F.maxHp, finite(hp, f.hp)));
+  }
+  /** move a fighter instantly (no collision sweep; caller picks a walkable point) */
+  teleport(fighterId: number, pos: Vec2, facing?: number): void {
+    const f = this.fighters[fighterId]; const r = this.rt[fighterId]; if (!f || !r) return;
+    f.pos = { x: pos.x, z: pos.z }; f.vel = { x: 0, z: 0 }; f.dodgeT = 0;
+    if (facing !== undefined && Number.isFinite(facing)) { f.aim = f.facing = facing; r.hold = { ...r.hold, aim: facing }; }
+    f.inBuilding = insideBuilding(f.pos.x, f.pos.z);
+    r.brain.reset();
+  }
+  /** bring an eliminated fighter back (or refresh a living one) at pos with full health */
+  revive(fighterId: number, pos: Vec2, facing?: number): void {
+    const f = this.fighters[fighterId]; if (!f) return;
+    f.alive = true; f.hp = F.maxHp; f.placement = 0; f.eliminatedAt = -1;
+    f.reloadT = 0; f.healT = 0; f.healKind = null; f.fireCooldown = 0; f.hitFlashT = 0; f.spawnProtectT = F.spawnProtect;
+    this.deathCause.delete(fighterId);
+    this.teleport(fighterId, pos, facing);
+  }
+  /** replace parts of a fighter's inventory */
+  setLoadout(fighterId: number, l: { weapons?: (WeaponInstance | null)[]; activeSlot?: number; ammo?: Partial<Record<AmmoKind, number>>; medkits?: number; shields?: number; armor?: number }): void {
+    const f = this.fighters[fighterId]; if (!f) return;
+    if (l.weapons) { f.weapons = f.weapons.map((_, i) => (l.weapons![i] ? { ...l.weapons![i]! } : null)); f.reloadT = 0; }
+    if (l.activeSlot !== undefined && l.activeSlot >= 0 && l.activeSlot < f.weapons.length) f.activeSlot = l.activeSlot;
+    if (l.ammo) f.ammo = { ...f.ammo, ...l.ammo };
+    if (l.medkits !== undefined) f.medkits = Math.max(0, Math.min(BALANCE.inventory.maxMedkits, l.medkits));
+    if (l.shields !== undefined) f.shields = Math.max(0, Math.min(BALANCE.inventory.maxShields, l.shields));
+    if (l.armor !== undefined) f.armor = Math.max(0, Math.min(F.maxArmor, l.armor));
+  }
+  /** place loot items (ids assigned here); returns the stored items */
+  spawnLoot(items: Omit<LootItem, 'id'>[]): LootItem[] {
+    const out = items.map((it) => ({ ...it, id: this.fac.id(), pos: { x: it.pos.x, z: it.pos.z }, weapon: it.weapon ? { ...it.weapon } : undefined }) as LootItem);
+    if (out.length) { this.loot = this.loot.concat(out); this.lootVersion++; }
+    return out;
+  }
+  /** remove loot items by id */
+  takeLoot(ids: number[]): void {
+    if (!ids.length) return;
+    const set = new Set(ids); const before = this.loot.length;
+    this.loot = this.loot.filter((l) => !set.has(l.id));
+    if (this.loot.length !== before) this.lootVersion++;
+  }
+
   // ------------------------------------------------------------------ tick
   step(dt = DT): GameEvent[] {
     const t0 = now();
     const ev: GameEvent[] = (this.events = []);
     if (this.ended) return ev;
     this.time += dt;
-    if (this.zone.step(dt)) ev.push({ t: 'zone', stage: this.zone.state.stage, shrinking: this.zone.state.shrinking });
+    if (!this.zoneFrozen && this.zone.step(dt)) ev.push({ t: 'zone', stage: this.zone.state.stage, shrinking: this.zone.state.shrinking });
     // drop old heard shots
     while (this.shots.length && this.time - this.shots[0].time > 1.2) this.shots.shift();
 
@@ -202,7 +284,7 @@ export class Simulation {
       const f = this.fighters[i], r = this.rt[i];
       r.controlCd = Math.max(0, r.controlCd - dt); r.interactCd = Math.max(0, r.interactCd - dt); r.emptyCd = Math.max(0, r.emptyCd - dt);
       if (!f.alive) { inputs.push(EMPTY_INPUT); continue; }
-      if (f.control === 'manual' && f.owner === 'human' && this.time - r.lastInputAt > SIM.disconnectTimeout) {
+      if (f.control === 'manual' && f.owner === 'human' && this.time - r.lastInputAt > this.disconnectTimeout) {
         f.control = 'ai'; r.autoTakeover = true; r.brain.reset();
       }
       if (f.control === 'ai') {
@@ -237,7 +319,7 @@ export class Simulation {
     for (const f of fs) {
       if (!f.alive) continue;
       this.autoPickup(f, ev);
-      if (this.zone.outside(f.pos)) this.damage(f, null, this.zone.state.dps * dt, ev, true);
+      if (!this.zoneFrozen && this.zone.outside(f.pos)) this.damage(f, null, this.zone.state.dps * dt, ev, true);
       f.inBuilding = insideBuilding(f.pos.x, f.pos.z);
       (f as SimFighterState).swapCandidate = this.weaponInReach(f)?.id ?? null;
       f.hitFlashT = Math.max(0, f.hitFlashT - dt);
@@ -245,7 +327,7 @@ export class Simulation {
 
     // 5. eliminations (batched, so simultaneous deaths resolve deterministically)
     this.resolveDeaths(ev);
-    if (!this.ended && this.time >= BALANCE.match.hardLimit) this.hardLimit(ev);
+    if (!this.ended && !this.endless && this.time >= BALANCE.match.hardLimit) this.hardLimit(ev);
     for (const f of fs) { f.anim = this.animOf(f); if (!f.alive) (f as SimFighterState).swapCandidate = null; }
     for (const e of ev) if (e.t === 'shot') this.shots.push({ time: this.time, shooter: e.shooter, from: e.from, to: e.to });
 
@@ -410,7 +492,7 @@ export class Simulation {
       this.stats.elims++; if (!killer) this.stats.zoneElims++;
       this.dropAll(v);
     }
-    if (alive <= 1) {
+    if (alive <= 1 && !this.endless) {
       const w = this.fighters.find((f) => f.alive)!;
       this.finish(w, ev, 'last-alive');
     }
