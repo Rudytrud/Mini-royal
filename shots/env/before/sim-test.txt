@@ -1,0 +1,56 @@
+--- unit checks
+PASS  armor absorbs damage before health  — armor=0 hp=90
+PASS  small hit only touches armor
+PASS  fire interval enforced server-side  — 7 shots in 2 s (max 9) incl. reloads
+PASS  stale/replayed input sequence rejected
+PASS  move vector clamped (no speed hack)  — max step 0.260 m/tick
+PASS  NaN aim ignored, invalid slot ignored  — aim 1.8248074844763338 vs 1.8248074844763336, slot 0, moved 4.95 m from (21.3,-82.1)
+PASS  bullets stop at walls (no damage through buildings)  — 14 shots, target hp 100
+PASS  same weapon hits in the open  — 5 hits
+PASS  manual→AI keeps position/health/inventory/ammo
+PASS  control switch is rate limited
+PASS  AI→manual hands back the same fighter (no reset)
+PASS  fillers cannot be switched to manual
+PASS  cosmetics/characters never change outcomes (90 s identical)
+PASS  human gets a fighter in the next match
+PASS  display name sanitized  — "Ann"
+PASS  disconnect → AI takes over after timeout  — after 5.00 s
+PASS  reconnect reclaims manual control (same fighter)
+PASS  humanCount counts only connected humans
+PASS  leave → AI keeps playing the fighter
+PASS  player joining mid-match is queued, not spawned
+PASS  swapCandidate names the weapon interact will take; swap drops the active weapon  — cand=99999
+PASS  hard limit picks winner by hp+armor → kills → damage → lowest id  — winner 9
+PASS  mutual kill on the last tick resolves deterministically
+PASS  names: markup stripped, bots cannot be impersonated
+PASS  every accessible building is enterable through its door  — 17/17
+PASS  bridges are walkable river crossings  — 3/3
+PASS  32 ground spawns, separated, walkable, equal start kit  — min sep 17.7 m
+PASS  zone: every circle inside the previous, final center on walkable land (60 seeds)  — 0 violations
+
+--- soak: 20 matches, 32 AI each (headless, fast-forward)
+completion rate      : 20/20 matches completed (100%), wall 45.5 s
+match duration (s)   : min 256  avg 281  max 290  (battle time, excl. lobby/prep/deploy/results)
+endings              : last alive 20, hard limit 0
+kills per match      : avg 30.9 (eliminations 31.0)
+first-minute elims   : avg 1.1
+alive at 1/2/3/4 min : 30.9 / 23.3 / 12.3 / 4.5
+AI actions / match   : shots 1030, reloads 50, heals 29, dodges 67, crates 16, weapon pickups 61, pickups 253
+positions            : 0 of 105637 samples in water; moving fighters touching a wall/obstacle 4.5% of moving samples
+elims by zone        : 0.5%
+stuck recoveries     : 371 total, 19 per match (0.6 per fighter)
+AI pathfinding       : 59749 A* searches, 10223 ms total, 0.171 ms/search, 511 ms/match; cache hits 7168; grid build 626 ms (once)
+tick cost (battle)   : avg 0.403 ms, p99 2.150 ms, max 15.87 ms over 112434 ticks (budget 50 ms)
+memory               : heap 43.6 MB → 58.2 MB after run (no --expose-gc: includes garbage), rss 199 MB
+personality          : avg placement / avg kills / wins
+  aggressive    20.7 / 0.83 / 1   (n=100)
+  tactical      16.1 / 0.98 / 5   (n=100)
+  survivor      15.4 / 0.93 / 2   (n=117)
+  opportunist   14.9 / 1.19 / 4   (n=110)
+  scavenger     18.0 / 0.88 / 4   (n=103)
+  balanced      14.4 / 0.95 / 4   (n=110)
+PASS  all started matches completed
+PASS  no fighter ever stands in water
+PASS  few hard-limit endings
+
+31 passed, 0 failed

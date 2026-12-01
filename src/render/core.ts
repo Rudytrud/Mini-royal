@@ -21,7 +21,7 @@ function installHeightFog() {
 /** golden-hour sun, low in the west-north-west (~27 deg elevation), FROM the sun TO the ground.
  *  Side/back light (camera looks north): rim-lit silhouettes and long shadows toward the viewer so
  *  terrain relief reads, instead of flat front light. */
-export const SUN_DIR = new THREE.Vector3(0.84, -0.46, 0.3).normalize();
+export const SUN_DIR = new THREE.Vector3(0.84, -0.96, 0.3).normalize(); // ~47 deg elevation (was ~27): short shadows over combat lanes, still warm golden light
 
 export function detectQuality(): Quality {
   const q = new URLSearchParams(location.search).get('q') as Quality | null;

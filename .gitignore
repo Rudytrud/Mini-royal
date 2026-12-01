@@ -4,3 +4,14 @@ dist/
 *.log
 .env
 .env.*
+
+# dev screenshots (keep only before/after comparison sets)
+shots/env/*
+!shots/env/before/
+!shots/env/after/
+!shots/env/before-medium/
+!shots/env/after-medium/
+!shots/env/before-low/
+!shots/env/after-low/
+!shots/env/sim-test-after.txt
+shots/kit/

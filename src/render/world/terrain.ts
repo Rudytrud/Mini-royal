@@ -83,8 +83,97 @@ export const TRAILS: { x: number; z: number }[][] = [
 
 export interface SplatData {
   A: Uint8Array; B: Uint8Array; C: Uint8Array; D: Uint8Array; // RGBA8 each
-  texA: THREE.DataTexture; texB: THREE.DataTexture; texC: THREE.DataTexture; texD: THREE.DataTexture;
+  /** E (nature masks): r = forest floor / leaf litter, g = mud, b = worn grass, a = tire-track distance (0..4 m) */
+  E: Uint8Array;
+  /** F (nature masks 2): r = woodland glade, g = foot trail, b = grounding ring (AO skirt under rocks / shrubs / stumps), a = distance inside a field plot (0..8 m) */
+  F: Uint8Array;
+  texA: THREE.DataTexture; texB: THREE.DataTexture; texC: THREE.DataTexture; texD: THREE.DataTexture; texE: THREE.DataTexture; texF: THREE.DataTexture;
 }
+
+type P2 = { x: number; z: number };
+/** door centre on the wall and its outward normal */
+export function doorFrame(b: { x: number; z: number; w: number; d: number; door: 'n' | 's' | 'e' | 'w' }): [P2, P2] {
+  if (b.door === 'n') return [{ x: b.x, z: b.z - b.d / 2 }, { x: 0, z: -1 }];
+  if (b.door === 's') return [{ x: b.x, z: b.z + b.d / 2 }, { x: 0, z: 1 }];
+  if (b.door === 'w') return [{ x: b.x - b.w / 2, z: b.z }, { x: -1, z: 0 }];
+  return [{ x: b.x + b.w / 2, z: b.z }, { x: 1, z: 0 }];
+}
+function nearestRoadPt(x: number, z: number): P2 & { d: number } {
+  let best = { x, z, d: 1e9 };
+  for (const r of MAP.roads) for (let i = 0; i < r.pts.length - 1; i++) {
+    const a = r.pts[i], b = r.pts[i + 1], dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz || 1;
+    const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / l2));
+    const px = a.x + dx * t, pz = a.z + dz * t, d = Math.hypot(px - x, pz - z) - r.width / 2;
+    if (d < best.d) { const k = Math.min(1, (r.width / 2 - 0.5) / Math.max(1e-3, d + r.width / 2)); best = { x: px + (x - px) * (1 - k), z: pz + (z - pz) * (1 - k), d }; }
+  }
+  return best;
+}
+/** cosmetic tire tracks (vehicle ruts in grass/dirt) around farms and yards */
+let tracksCache: P2[][] | null = null;
+export function tireTracks(): P2[][] {
+  if (tracksCache) return tracksCache;
+  const out: P2[][] = [];
+  const bez = (a: P2, c: P2, b: P2, n: number) => { const o: P2[] = []; for (let k = 0; k <= n; k++) { const t = k / n, u = 1 - t; o.push({ x: u * u * a.x + 2 * u * t * c.x + t * t * b.x, z: u * u * a.z + 2 * u * t * c.z + t * t * b.z }); } return o; };
+  for (const b of MAP.buildings) {
+    if (!(b.region === 'farmland' || b.style === 'barn' || b.style === 'warehouse' || b.style === 'barracks')) continue;
+    const [d, n] = doorFrame(b);
+    const p0 = { x: d.x + n.x * 1.2, z: d.z + n.z * 1.2 }, p1 = { x: d.x + n.x * 8, z: d.z + n.z * 8 };
+    const r = nearestRoadPt(p1.x, p1.z);
+    if (r.d > 40 || r.d < 1.5) continue;
+    out.push(bez(p0, p1, r, Math.max(6, Math.ceil((Math.hypot(p1.x - p0.x, p1.z - p0.z) + r.d) / 1.5))));
+  }
+  // tractor lanes between / around the farm plots
+  out.push([{ x: 97.5, z: 10 }, { x: 97.6, z: 26 }, { x: 97.4, z: 44 }]);
+  out.push([{ x: 80, z: 44.8 }, { x: 106, z: 45 }, { x: 132, z: 44.6 }]);
+  out.push([{ x: 117, z: -43 }, { x: 117.1, z: -27 }, { x: 116.9, z: -11 }]);
+  out.push([{ x: 99, z: -11.6 }, { x: 117, z: -11.4 }, { x: 134, z: -11.8 }]);
+  out.push(bez({ x: 96, z: 4 }, { x: 108, z: 8 }, { x: 119.5, z: 0 }, 14));
+  tracksCache = out;
+  return out;
+}
+
+let treeGrid: { td: Float32Array; fd: Float32Array; fw: Float32Array } | null = null;
+/** distance to the nearest tree trunk (m, capped at 12) and smoothed tree density, 1 m grids */
+function treeGrids() {
+  if (treeGrid) return treeGrid;
+  const N = SN, td = new Float32Array(N * N).fill(12), fd = new Float32Array(N * N), fw = new Float32Array(N * N);
+  for (const o of MAP.obstacles) {
+    if (o.kind !== 'tree' && o.kind !== 'pine') continue;
+    const R = 12;
+    for (let z = Math.floor(o.z - R); z <= Math.ceil(o.z + R); z++) for (let x = Math.floor(o.x - R); x <= Math.ceil(o.x + R); x++) {
+      const i = x + EXT, j = z + EXT; if (i < 0 || j < 0 || i >= N || j >= N) continue;
+      const d = Math.hypot(x - o.x, z - o.z); if (d > R) continue;
+      const k = j * N + i;
+      if (d < td[k]) td[k] = d;
+      fd[k] += Math.exp(-(d * d) / 50);
+      fw[k] += Math.exp(-(d * d) / 220);
+    }
+  }
+  treeGrid = { td, fd, fw };
+  return treeGrid;
+}
+/** woodland glades: the widest gaps between trunks inside dense tree groups (centre + radius) */
+let gladeCache: { x: number; z: number; r: number }[] | null = null;
+export function glades(): { x: number; z: number; r: number }[] {
+  if (gladeCache) return gladeCache;
+  const { td, fw } = treeGrids();
+  const c: { x: number; z: number; r: number; s: number }[] = [];
+  for (let j = 2; j < SN - 2; j += 2) for (let i = 2; i < SN - 2; i += 2) {
+    const k = j * SN + i;
+    if (td[k] < 5.5 || fw[k] < 2.2) continue;
+    c.push({ x: i - EXT, z: j - EXT, r: td[k], s: td[k] + fw[k] * 0.3 });
+  }
+  c.sort((a, b) => b.s - a.s);
+  const out: { x: number; z: number; r: number }[] = [];
+  for (const g of c) { if (out.length >= 7) break; if (out.some((o) => Math.hypot(o.x - g.x, o.z - g.z) < 22)) continue; if (heightAt(g.x, g.z) < 0.8) continue; out.push({ x: g.x, z: g.z, r: g.r }); }
+  gladeCache = out;
+  return out;
+}
+const gridAt = (g: Float32Array, x: number, z: number) => { const i = Math.round(x) + EXT, j = Math.round(z) + EXT; return i < 0 || j < 0 || i >= SN || j >= SN ? 0 : g[j * SN + i]; };
+/** distance to the nearest tree trunk (m, capped at 12) */
+export function treeDistAt(x: number, z: number) { const i = Math.round(x) + EXT, j = Math.round(z) + EXT; return i < 0 || j < 0 || i >= SN || j >= SN ? 12 : treeGrids().td[j * SN + i]; }
+/** 0..1 how "in the forest" a point is (smoothed tree density) */
+export function forestAt(x: number, z: number) { return smooth(0.9, 2.6, gridAt(treeGrids().fd, x, z)); }
 
 let splatCache: SplatData | null = null;
 export function buildSplat(): SplatData {
@@ -101,6 +190,21 @@ export function buildSplat(): SplatData {
   const dirtRoads = MAP.roads.filter((r) => r.kind === 'dirt');
   const townB = MAP.buildings.filter((b) => b.region === 'coastal' || b.region === 'rivertown');
   const mainRoads = MAP.roads.filter((r) => r.kind === 'road');
+  const E = new Uint8Array(N * N * 4), F = new Uint8Array(N * N * 4);
+  // extra foot trails: each woodland glade gets a trail from the nearest road / track (A* between trunks)
+  {
+    const wd = MAP.regions.find((r) => r.id === 'woodlands')!;
+    for (const g of glades()) {
+      if (Math.hypot(g.x - wd.center.x, g.z - wd.center.z) > wd.radius * 1.5) continue;
+      let best: { x: number; z: number } | null = null, bd = 1e9;
+      for (const tr of TRAILS) for (const p of tr) { const d = Math.hypot(p.x - g.x, p.z - g.z); if (d > 6 && d < bd) { bd = d; best = p; } }
+      for (const r of MAP.roads) for (const p of r.pts) { const d = Math.hypot(p.x - g.x, p.z - g.z) * 1.15; if (d < bd) { bd = d; best = p; } }
+      if (best && bd < 60) TRAILS.push(woodTrail(best.x, best.z, g.x, g.z));
+    }
+  }
+  const GL = glades();
+  const worn = new Float32Array(N * N), mud = new Float32Array(N * N), litter = new Float32Array(N * N);
+  const TG = treeGrids();
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const x = i - EXT, z = j - EXT, k = j * N + i, h = H[k];
     const hx = H[j * N + Math.min(N - 1, i + 1)] - H[j * N + Math.max(0, i - 1)];
@@ -120,6 +224,13 @@ export function buildSplat(): SplatData {
       const band = smooth(1.5 + nB * 0.6, 0.6, h) * smooth(-1.2, -0.2, h);
       bankGravel = band * (0.55 + 0.45 * smooth(0.3, 0.7, nC));
       sand = Math.max(sand, 0.6 * smooth(0.9, 0.0, h) * (1 - bankGravel));
+      // west bank: a brighter sandy beach with pebbles (east bank stays earthy)
+      const gx = distToRiver(x + 0.5, z) - distToRiver(x - 0.5, z);
+      if (gx < -0.2 && h > -0.6) {
+        const beach = smooth(rh + 5, rh + 1.5, dr + (nC - 0.5) * 1.5) * smooth(2.2, 1.0, h);
+        sand = Math.max(sand, beach * 0.85);
+        bankGravel = Math.max(bankGravel, beach * smooth(0.55, 0.75, nC) * 0.8);
+      }
     }
     // --- rock
     let rock = smooth(0.45, 0.85, slope + (nB - 0.5) * 0.25);
@@ -137,9 +248,22 @@ export function buildSplat(): SplatData {
     // --- dirt (tracks, shoulders, patches, trails)
     let dirt = 0;
     for (const rd of dirtRoads) dirt = Math.max(dirt, smooth(rd.width / 2 + 1.6, rd.width / 2 - 0.4, polyDist(x, z, rd.pts) + (nC - 0.5) * 1.2));
-    for (const rd of mainRoads) { const d = polyDist(x, z, rd.pts) - rd.width / 2; dirt = Math.max(dirt, smooth(1.8, 0.2, d + (nC - 0.5) * 1.0) * 0.75); }
-    for (const tr of TRAILS) dirt = Math.max(dirt, smooth(1.9, 0.7, polyDist(x, z, tr) + (nC - 0.5) * 0.9) * 0.9);
-    dirt = Math.max(dirt, smooth(0.8, 0.93, nA) * 0.45 * (1 - smooth(0.85, 1.0, t)));
+    let dMain = 99, dTrail = 99, dDirtRd = 99;
+    for (const rd of mainRoads) { const d = polyDist(x, z, rd.pts) - rd.width / 2; dMain = Math.min(dMain, d); dirt = Math.max(dirt, smooth(1.8, 0.2, d + (nC - 0.5) * 1.0) * 0.75); }
+    for (const tr of TRAILS) { const d = polyDist(x, z, tr); dTrail = Math.min(dTrail, d); }
+    F[k * 4 + 1] = smooth(2.3, 0.6, dTrail + (nC - 0.5) * 1.1) * 255;
+    { // glade: noise-warped soft mask around each glade centre
+      let gl = 0;
+      for (const g of GL) { const d = Math.hypot(x - g.x, z - g.z) / Math.max(5, g.r + 1.5) + (nB - 0.5) * 0.45 + (nC - 0.5) * 0.25; gl = Math.max(gl, smooth(1.0, 0.45, d)); }
+      F[k * 4] = gl * 255;
+    }
+    for (const rd of dirtRoads) dDirtRd = Math.min(dDirtRd, polyDist(x, z, rd.pts) - rd.width / 2);
+    // nature masks: worn verges along roads and trails, puddles on dirt tracks, forest-floor litter
+    worn[k] = Math.max(smooth(1.2, 2.0, dMain) * smooth(4.2, 2.4, dMain + (nB - 0.5) * 3.0) * smooth(0.35, 0.75, nC) * 0.6, smooth(3.4, 1.6, dTrail + (nB - 0.5) * 1.5) * 0.65, smooth(2.6, 0.8, dDirtRd + (nC - 0.5) * 1.6) * 0.55);
+    mud[k] = smooth(0.4, -0.6, dDirtRd) * smooth(0.62, 0.8, sampleNoise(x * 0.05 + 0.3, z * 0.05, 0)) * 0.95;
+    { const fo = smooth(0.9, 2.6, TG.fd[k]), td = TG.td[k];
+      // patchy: dense litter right around the trunks, broken drifts between them, grass in the glades
+      litter[k] = Math.max(fo * (1 - smooth(1.6, 3.2, td + (nC - 0.5) * 2)) * smooth(0.35, 0.7, nB + (nC - 0.5) * 0.5) * 0.7, (1 - smooth(0.6, 1.8, td + (nC - 0.5))) * (0.2 + fo * 0.3)); }
     // farmyard
     dirt = Math.max(dirt, smooth(12, 7, Math.hypot(x - 96, z - 4) + (nC - 0.5) * 3) * 0.85);
     // --- cobble streets in towns
@@ -164,12 +288,13 @@ export function buildSplat(): SplatData {
     if (x > 66 && x < 122 && z > -112 && z < -62) conc = Math.max(conc, 1);
     { const d = Math.hypot(x - harb.center.x, z - harb.center.z); conc = Math.max(conc, smooth(harb.radius * 1.0, harb.radius * 0.8, d + (nB - 0.5) * 5) * smooth(0.6, 1.3, h)); }
     // --- fields
-    let field = 0, ftype = 0;
+    let field = 0, ftype = 0, fin = 0;
     for (const p of PLOTS) {
       const inside = Math.min(x - p.x0, p.x1 - x, z - p.z0, p.z1 - z);
-      const f = smooth(-0.3, 0.6, inside);
-      if (f > field) { field = f; ftype = p.type; }
+      const f = p.type === 1 ? smooth(-0.3, 0.6, inside) : smooth(-0.2, 1.1, inside + (nC - 0.5) * 1.6 + (nB - 0.5) * 0.8); // hay / stubble: ragged border
+      if (f > field) { field = f; ftype = p.type; fin = inside; }
     }
+    F[k * 4 + 3] = Math.max(0, Math.min(1, fin / 8)) * 255;
     // --- grass dryness
     let dry = smooth(0.4, 0.75, nA * 0.7 + nB * 0.4);
     { const d = Math.hypot(x - farm.center.x, z - farm.center.z); dry = Math.min(1, dry + smooth(farm.radius * 1.3, farm.radius * 0.6, d) * 0.3); }
@@ -210,6 +335,74 @@ export function buildSplat(): SplatData {
     else if (f.kind === 'hedge') { const tx = Math.cos(f.rot), tz = Math.sin(f.rot); for (let s2 = -f.len / 2; s2 <= f.len / 2; s2 += 1.5) stampCirc(f.x + tx * s2, f.z + tz * s2, 2.0, 0.3); }
   }
   for (let k = 0; k < N * N; k++) B[k * 4 + 3] = Math.max(0, Math.min(1, ao[k])) * 255;
+  // --- nature stamps: worn door aprons, muddy barn yards, gravel aprons around yard buildings
+  const stampGroundArr = (cx: number, cz: number, r: number, kk: number) => {
+    for (let z = Math.floor(cz - r); z <= Math.ceil(cz + r); z++) for (let x = Math.floor(cx - r); x <= Math.ceil(cx + r); x++) {
+      const i = x + EXT, j = z + EXT; if (i < 0 || j < 0 || i >= N || j >= N) continue;
+      const d = Math.hypot(x - cx, z - cz) / r + (sampleNoise(x * 0.3, z * 0.3, 3) - 0.5) * 0.3; if (d >= 1) continue;
+      const kx = (j * N + i) * 4 + 2; F[kx] = Math.max(F[kx], kk * smooth(1, 0.5, d) * 255);
+    }
+  };
+  const stampE = (arr: Float32Array | null, cx: number, cz: number, rx: number, rz: number, kk: number, ch = -1, nz = 0.5) => {
+    for (let z = Math.floor(cz - rz - 1); z <= Math.ceil(cz + rz + 1); z++) for (let x = Math.floor(cx - rx - 1); x <= Math.ceil(cx + rx + 1); x++) {
+      const i = x + EXT, j = z + EXT; if (i < 0 || j < 0 || i >= N || j >= N) continue;
+      const n = sampleNoise(x * 0.11 + 0.5, z * 0.11, 3);
+      const d = Math.hypot((x - cx) / rx, (z - cz) / rz) + (n - 0.5) * nz;
+      if (d >= 1) continue;
+      const v = kk * smooth(1, 0.45, d), kx = j * N + i;
+      if (arr) arr[kx] = Math.max(arr[kx], v);
+      else A[kx * 4 + ch] = Math.max(A[kx * 4 + ch], v * 255);
+    }
+  };
+  for (const b of MAP.buildings) {
+    if (b.style === 'lighthouse' || b.style === 'radar') continue;
+    const [d, n] = doorFrame(b);
+    const cx = d.x + n.x * 2.2, cz = d.z + n.z * 2.2, along = b.doorW / 2 + 1.6;
+    stampE(worn, cx, cz, n.x ? 3.0 : along, n.x ? along : 3.0, 0.9);
+    if (b.style === 'barn' || (b.region === 'farmland' && b.style !== 'house')) {
+      stampE(mud, d.x + n.x * 2.6, d.z + n.z * 2.6, n.x ? 3.2 : along + 0.6, n.x ? along + 0.6 : 3.2, 0.95, -1, 0.7);
+      stampE(null, b.x, b.z, b.w / 2 + 3.5, b.d / 2 + 3.5, 0.75, 3, 0.6);
+    } else if ((b.style === 'shed' || b.style === 'warehouse' || b.style === 'barracks') && b.region !== 'industrial' && b.region !== 'harbor') {
+      stampE(null, b.x, b.z, b.w / 2 + 3.0, b.d / 2 + 3.0, 0.6, 3, 0.7);
+    }
+  }
+  for (const f of lawn.features) if (f.kind === 'shed') { stampE(worn, f.x, f.z, 3.4, 3.4, 0.8); }
+  // grounding rings (F.b) under small solid props / lawn rock clusters, worn grass along fence lines
+  for (const o of MAP.obstacles) {
+    if (o.kind === 'tree' || o.kind === 'pine') continue;
+    const big = Math.max(o.w, o.d, o.r * 2);
+    if (o.kind === 'fence' || /fence|rail|gate/.test(String(o.kind))) {
+      const rot = Math.abs(Math.sin(o.rot)) > 0.5; const w = rot ? o.d : o.w, d = rot ? o.w : o.d;
+      stampE(worn, o.x, o.z, w / 2 + 1.0, d / 2 + 1.0, 0.55, -1, 0.9);
+      continue;
+    }
+    if (big > 4.5) continue;
+    stampGroundArr(o.x, o.z, (o.r > 0 ? o.r : big / 2) + 0.45, 0.55 + 0.4 * Math.abs(Math.sin(o.id * 12.9898) * 43758.5453 % 1));
+  }
+  for (const f of lawn.features) if (f.kind === 'rocks') stampGroundArr(f.x, f.z, 2.2, 0.7);
+  // farmyard: trampled mud around the yard centre, puddles
+  stampE(mud, 96, 4, 9, 7, 0.75, -1, 0.9);
+  // tire tracks: distance field to the track centre lines (bilinear-friendly, ruts drawn in the shader)
+  const TK = new Float32Array(N * N).fill(4);
+  for (const tr of tireTracks()) for (let s2 = 0; s2 < tr.length - 1; s2++) {
+    const a = tr[s2], b = tr[s2 + 1];
+    for (let z = Math.floor(Math.min(a.z, b.z) - 4); z <= Math.ceil(Math.max(a.z, b.z) + 4); z++) for (let x = Math.floor(Math.min(a.x, b.x) - 4); x <= Math.ceil(Math.max(a.x, b.x) + 4); x++) {
+      const i = x + EXT, j = z + EXT; if (i < 0 || j < 0 || i >= N || j >= N) continue;
+      const d = polyDist(x, z, [a, b]); const kx = j * N + i;
+      if (d < TK[kx]) TK[kx] = d;
+    }
+  }
+  for (let k = 0; k < N * N; k++) {
+    const tk = TK[k];
+    worn[k] = Math.max(worn[k], tk < 3 ? smooth(2.4, 1.2, tk) * 0.55 : 0);
+    const blk = Math.min(1, (C[k * 4] / 255) + (B[k * 4 + 1] / 255) + (B[k * 4 + 2] / 255)); // fields / cobble / concrete
+    E[k * 4] = Math.max(0, Math.min(1, litter[k] * (1 - blk) * (1 - A[k * 4 + 2] / 255))) * 255;
+    E[k * 4 + 1] = Math.max(0, Math.min(1, mud[k] * (1 - B[k * 4 + 2] / 255))) * 255;
+    E[k * 4 + 2] = Math.max(0, Math.min(1, worn[k] * (1 - blk))) * 255;
+    E[k * 4 + 3] = (tk / 4) * 255;
+    // open-grass mask (decor scatter) also excludes the new worn / muddy / track ground
+    C[k * 4 + 2] = Math.min(C[k * 4 + 2], Math.max(0, 1 - (worn[k] + mud[k]) * 1.6 - (tk < 1.6 ? 1 : 0) - (A[k * 4 + 3] / 255) * 2) * 255);
+  }
   // --- macro relief shading (D.a): exaggerated large-scale sun lambert + cavity from a blurred
   // height field, so slopes, ridges and hollows read from the overview camera.
   {
@@ -241,12 +434,24 @@ export function buildSplat(): SplatData {
     t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearFilter; t.generateMipmaps = false;
     t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true; return t;
   };
-  splatCache = { A, B, C, D, texA: mk(A), texB: mk(B), texC: mk(C), texD: mk(D) };
+  splatCache = { A, B, C, D, E, F, texA: mk(A), texB: mk(B), texC: mk(C), texD: mk(D), texE: mk(E), texF: mk(F) };
   return splatCache;
 }
 
 /** bilinear CPU splat lookup, returns channel value 0..1 */
-export function splatAt(tex: 'A' | 'B' | 'C' | 'D', x: number, z: number, ch: number): number {
+/** render-time grounding stamp (shrubs / bushes placed by vegetation.ts): dark AO skirt + soil ring */
+export function stampGround(cx: number, cz: number, r: number, kk = 1) {
+  const s = buildSplat(), F = s.F;
+  for (let z = Math.floor(cz - r); z <= Math.ceil(cz + r); z++) for (let x = Math.floor(cx - r); x <= Math.ceil(cx + r); x++) {
+    const i = x + EXT, j = z + EXT; if (i < 0 || j < 0 || i >= SN || j >= SN) continue;
+    const d = Math.hypot(x - cx, z - cz) / r; if (d >= 1) continue;
+    const kx = (j * SN + i) * 4 + 2; F[kx] = Math.max(F[kx], kk * smooth(1, 0.45, d) * 255);
+  }
+  s.texF.needsUpdate = true;
+}
+/** foot trail / dirt-path weight (keep decor off) */
+export function pathAt(x: number, z: number) { return Math.max(splatAt('A', x, z, 1), splatAt('F', x, z, 1)); }
+export function splatAt(tex: 'A' | 'B' | 'C' | 'D' | 'E' | 'F', x: number, z: number, ch: number): number {
   const s = buildSplat(); const d = s[tex];
   const fx = x + EXT, fz = z + EXT;
   const i = Math.max(0, Math.min(SN - 2, Math.floor(fx))), j = Math.max(0, Math.min(SN - 2, Math.floor(fz)));
@@ -267,13 +472,14 @@ export const PAL = {
   rock: 0xa89d8b, rock2: 0x82786a, gravel: 0x958b7c, cobble: 0x9e917e, concrete: 0x8f8b83,
   meadow: 0x93ad48, clover: 0x47712a, moss: 0x6e8a3a, mortar: 0x5f564b,
   stubble: 0xc9ad5a, crop: 0x5f8a2a, wheat: 0xd8b456, mud: 0x5e4a36,
+  litter: 0x7c6c42, litter2: 0x5f5a32, trail: 0xb39066, leafOr: 0xa4622e, leafYe: 0xc29a46, worn: 0x9c9152, soil: 0x5a4330,
 };
 
 export function terrainMaterial(q: Quality = 'high'): THREE.MeshStandardMaterial {
   const s = buildSplat();
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, metalness: 0 });
   const u: Record<string, THREE.IUniform> = {
-    tA: { value: s.texA }, tB: { value: s.texB }, tC: { value: s.texC }, tD: { value: s.texD }, uNoise: shared.uNoise,
+    tA: { value: s.texA }, tB: { value: s.texB }, tC: { value: s.texC }, tD: { value: s.texD }, tE: { value: s.texE }, tF: { value: s.texF }, uNoise: shared.uNoise,
   };
   for (const [k, v] of Object.entries(PAL)) u['c_' + k] = { value: new THREE.Color(v) };
   shared.uNoise.value = noiseTexture().tex;
@@ -285,7 +491,7 @@ export function terrainMaterial(q: Quality = 'high'): THREE.MeshStandardMaterial
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
 varying vec3 vWPos; varying vec3 vWNrm;
-uniform sampler2D tA, tB, tC, tD, uNoise;
+uniform sampler2D tA, tB, tC, tD, tE, tF, uNoise;
 ${Object.keys(PAL).map((k) => `uniform vec3 c_${k};`).join('\n')}
 ${GLSL_COMMON}
 float tRough = 0.95; float tBump = 0.0; vec3 tEmis = vec3(0.0);
@@ -294,7 +500,7 @@ float tRough = 0.95; float tBump = 0.0; vec3 tEmis = vec3(0.0);
 {
   vec2 p = vWPos.xz;
   vec2 suv = (p + ${(EXT + 0.5).toFixed(1)}) / ${SN.toFixed(1)};
-  vec4 A = texture2D(tA, suv); vec4 B = texture2D(tB, suv); vec4 C = texture2D(tC, suv); vec4 Dm = texture2D(tD, suv);
+  vec4 A = texture2D(tA, suv); vec4 B = texture2D(tB, suv); vec4 C = texture2D(tC, suv); vec4 Dm = texture2D(tD, suv); vec4 E = texture2D(tE, suv); vec4 Fm = texture2D(tF, suv);
   float nF = texture2D(uNoise, p * 0.19).r;
   float nM = texture2D(uNoise, p * 0.014).g;
   float nD = texture2D(uNoise, p * 0.83).a;
@@ -308,32 +514,115 @@ float tRough = 0.95; float tBump = 0.0; vec3 tEmis = vec3(0.0);
   float nP = texture2D(uNoise, p * 0.037 + 0.21).g;
   float nP2 = texture2D(uNoise, p * 0.061 + 0.57).r;
   vec3 g = mix(c_grass1, c_grass2, smoothstep(0.2, 0.8, nM * 0.5 + nP * 0.5 + (nF - 0.5) * 0.35));
-  g = mix(g, c_meadow, smoothstep(0.6, 0.85, nP2 + (nD - 0.5) * 0.35) * 0.32);
+  ${q === 'low' ? `g = mix(c_grass1, c_grass2, smoothstep(0.25, 0.75, nM)); // low: smooth two-tone, no mottle` : `g = mix(g, c_meadow, smoothstep(0.6, 0.85, nP2 + (nD - 0.5) * 0.35) * 0.32);
   g = mix(g, c_clover, smoothstep(0.64, 0.82, nP + (nF - 0.5) * 0.3) * (1.0 - smoothstep(0.5, 0.8, nP2)) * 0.5);
-  g = mix(g, c_dry, smoothstep(0.62, 0.95, C.a + (nF - 0.5) * 0.4) * 0.26);
+  g = mix(g, c_dry, smoothstep(0.62, 0.95, C.a + (nF - 0.5) * 0.4) * 0.26);`}
   // macro colour variation (two very low frequencies, warm-yellow vs cool-blue greens) so the
   // meadows never read as one repeating tile from the overview
   float mac1 = texture2D(uNoise, p * 0.0047 + 0.33).g, mac2 = texture2D(uNoise, p.yx * 0.0093 + 0.71).r;
-  g *= mix(vec3(1.04, 1.02, 0.88), vec3(0.88, 0.99, 1.03), smoothstep(0.25, 0.75, mac1));
+  g *= mix(vec3(1.07, 1.03, 0.84), vec3(0.86, 1.0, 1.04), smoothstep(0.25, 0.75, mac1)); // large-scale warm/cool hue drift
   g *= 0.9 + 0.2 * smoothstep(0.2, 0.8, mac2);
   g = mix(g, c_dry * 0.95, smoothstep(0.62, 0.85, mac2 * 0.6 + nP * 0.4) * 0.14);
-  g *= 0.86 + 0.24 * nD * mix(1.0, nX, 0.5 * aaF);
-  g *= mix(1.0, 0.86 + 0.22 * smoothstep(0.1, 0.6, cel2), 0.55 * aaF);
+  ${q === 'low' ? '' : `g *= 0.86 + 0.24 * nD * mix(1.0, nX, 0.5 * aaF);
+  g *= mix(1.0, 0.86 + 0.22 * smoothstep(0.1, 0.6, cel2), 0.55 * aaF);`}
+  // woodland glades: sunnier, lighter meadow floor
+  g = mix(g, mix(c_meadow, c_grass2, 0.5) * (0.98 + 0.12 * nF), smoothstep(0.1, 0.8, Fm.r) * 0.45);
   vec3 col = g; float bump = nD * 0.5 + nX * 0.4 * aaF; tRough = 0.93;
+  // worn / trampled grass (door aprons, verges, trail and track edges): dry flattened grass with bare
+  // earth breaking through in patches
+  float worn = smoothstep(0.18, 0.7, E.b + (nF - 0.5) * 0.45 + (nD - 0.5) * 0.25);
+  if (worn > 0.001) {
+    float bare = smoothstep(0.5, 0.85, E.b * 0.7 + nD * 0.35 + nX * 0.25 * aaF);
+    vec3 wc = mix(c_worn * (0.85 + 0.25 * nF), c_dirt * (0.8 + 0.3 * nD), bare * 0.85);
+    col = mix(col, wc, worn * 0.8); bump = mix(bump, nX * 0.5 + cel2 * 0.4, worn * bare);
+  }
+  // forest floor: leaf litter (brown / olive, orange and yellow leaf speckles), moss and grass poking through
+  float lit = ${q === 'low' ? '0.0' : 'smoothstep(0.22, 0.68, E.r + (nF - 0.5) * 0.4 + (nD - 0.5) * 0.2)'};
+  if (lit > 0.001) {
+    float lf = texture2D(uNoise, p * 1.9 + 0.13).b, lf2 = texture2D(uNoise, p * 3.7 + 0.71).b, lm = texture2D(uNoise, p * 0.08 + 0.45).r;
+    vec3 lc = mix(c_litter, c_litter2, smoothstep(0.3, 0.75, nD * 0.6 + lm * 0.5));
+    lc = mix(lc, c_leafOr, smoothstep(0.78, 0.95, lf) * 0.55 * aaF);
+    lc = mix(lc, c_leafYe, smoothstep(0.82, 0.97, lf2) * 0.4 * aaF);
+    lc = mix(lc, c_moss * 0.85, smoothstep(0.55, 0.85, lm + (nX - 0.5) * 0.3) * 0.45);
+    lc = mix(lc, g * 0.85, smoothstep(0.6, 0.9, nX * 0.6 + nF * 0.5) * 0.4);
+    lc *= 0.82 + 0.28 * nF;
+    col = mix(col, lc, lit * ${q === 'low' ? '0.3' : '0.92'}); bump = mix(bump, lf * 0.6 + lf2 * 0.3 + nX * 0.3, lit);
+  }
+  // foot trails: packed earth with leaf litter in the middle, flattened grass feathering out
+  float trl = Fm.g;
+  if (trl > 0.01) {
+    float tv = trl + (nF - 0.5) * 0.22 + (nD - 0.5) * 0.1;
+    float core = smoothstep(0.5, 0.5 + ${q === 'low' ? '0.25' : '0.04'} + fwidth(tv) * 1.5, tv); // crisp, slightly irregular edge (soft on low)
+    float edge = smoothstep(0.32, 0.5, tv) * (1.0 - core) * 0.6;
+    float lf = texture2D(uNoise, p * 1.9 + 0.13).b;
+    vec3 tc = c_trail * (0.88 + 0.16 * nD) * mix(1.0, 0.92 + 0.12 * cel2, aaF);
+    tc = mix(tc, c_litter * 1.1, smoothstep(0.8, 0.95, lf) * 0.35 * aaF);
+    col = mix(col, mix(col, c_worn * (0.9 + 0.2 * nF), 0.75), edge * 0.85);
+    col = mix(col, tc, core * 0.92);
+    bump = mix(bump, cel2 * 0.5 + nX * 0.3, core);
+  }
   // fields
   float fld = smoothstep(0.35, 0.65, C.r);
   if (fld > 0.001) {
     float ft = C.g * 2.0;
     vec3 fc;
-    if (ft < 0.5) { float row = 0.5 + 0.5 * sin(p.y * 4.2); fc = c_stubble * (0.8 + 0.25 * row) * (0.85 + 0.25 * nD); bump += row * 0.8; }
-    else if (ft < 1.5) { float sr = sin(p.x * 3.4); float row = smoothstep(-0.25, 0.15, sr); fc = mix(c_mud * (0.8 + 0.3 * nX), c_crop * (0.75 + 0.4 * nD), row); bump += row * 1.2 + (1.0 - row) * nX * 0.6; }
-    else { fc = c_wheat * (0.78 + 0.3 * nD + 0.15 * nX); fc = mix(fc, c_dry, nM * 0.3); bump += nX * 1.2; }
+    float fin = Fm.a * 8.0;
+    // mown swaths (3.2 m) across hay / stubble: alternate cut stubble with fine rows and a raked windrow
+    float sw = p.x / 3.2, swI = floor(sw), swF = fract(sw);
+    float mown = step(wHash(swI * 3.7 + floor(p.y / 40.0)), 0.5);
+    float wind = 1.0 - smoothstep(0.06, 0.16, abs(swF - 0.5));
+    float fine = 0.5 + 0.5 * sin(p.x * 11.0 + nF * 2.0);
+    if (ft < 0.5) { float row = 0.5 + 0.5 * sin(p.y * 4.2); fc = c_stubble * (0.8 + 0.25 * row) * (0.85 + 0.25 * nD); fc = mix(fc, c_wheat * 0.95, wind * mown * 0.6); bump += row * 0.8 + wind * mown; }
+    else if (ft < 1.5) {
+      float sr = sin(p.x * 3.4); float row = smoothstep(-0.25, 0.15, sr);
+      float rowI = floor((p.x * 3.4 - 1.5708) / 6.2832 + 0.5);
+      float gap = step(0.86, wHash(rowI * 7.1 + floor(p.y / 2.5) * 3.3)); // missing plants
+      float head = 1.0 - smoothstep(1.1, 1.6, fin);                         // headland strip (row ends)
+      row *= (1.0 - head) * (1.0 - gap * 0.7);
+      fc = mix(c_mud * (0.8 + 0.3 * nX), c_crop * (0.75 + 0.4 * nD), row);
+      fc = mix(fc, mix(c_soil, c_worn, 0.35) * (0.85 + 0.25 * nD), head * 0.85);
+      bump += row * 1.2 + (1.0 - row) * nX * 0.6;
+    }
+    else {
+      fc = c_wheat * (0.78 + 0.3 * nD + 0.15 * nX); fc = mix(fc, c_dry, nM * 0.3);
+      vec3 cut = c_stubble * (0.85 + 0.15 * fine) * (0.88 + 0.2 * nD);
+      cut = mix(cut, c_wheat * 1.02, wind * 0.75);
+      fc = mix(fc, cut, max(mown, 1.0 - smoothstep(0.4, 1.8, fin + (nF - 0.5) * 0.8)));
+      bump += nX * 1.2 * (1.0 - mown) + (fine * 0.5 + wind) * mown;
+    }
     col = mix(col, fc, fld);
   }
   // dirt
   float dirt = smoothstep(0.35, 0.65, A.g + wn * 0.8);
   vec3 dc = c_dirt * (0.78 + 0.3 * nD) * mix(1.0, 0.85 + 0.25 * cel2, aaF);
+  dc *= mix(vec3(1.06, 1.0, 0.9), vec3(0.88, 0.9, 0.92), smoothstep(0.3, 0.7, mac1)) * (0.92 + 0.14 * nP2); // macro tone
+  dc = mix(dc, c_gravel * (0.8 + 0.3 * cel2), smoothstep(0.7, 0.9, nX * 0.6 + nD * 0.5) * 0.35 * aaF); // stones in the dirt
   col = mix(col, dc, dirt); bump = mix(bump, cel2 * 0.6 + nX * 0.3, dirt);
+  // tire tracks: two ruts 1.7 m apart from the baked distance field, broken where grass recovers
+  {
+    float td = E.a * 4.0;
+    if (td < 3.5) {
+      float fw = fwidth(td) + 0.04;
+      float rut = 1.0 - smoothstep(0.2, 0.2 + fw * 1.5, abs(td - 0.85));
+      float lip = (1.0 - smoothstep(0.06, 0.06 + fw * 1.5, abs(abs(td - 0.85) - 0.27))) * 0.5; // pressed-up lip
+      float brk = 0.75 + 0.25 * smoothstep(0.2, 0.5, nF);
+      col = mix(col, col * 1.12 + vec3(0.02, 0.015, 0.0), lip * (1.0 - fld));
+      float mid = (1.0 - smoothstep(0.35, 0.6, td)) * smoothstep(0.45, 0.7, nD + nF * 0.3);
+      col = mix(col, mix(col, c_worn * 0.95, 0.5), mid * 0.5 * (1.0 - fld));
+      rut *= 1.0 - fld; mid *= 1.0 - fld;
+      col = mix(col, c_dirt * (0.55 + 0.2 * nD), rut * brk * 0.85);
+      bump = mix(bump, -0.6 + nX * 0.3, rut * brk);
+    }
+  }
+  // mud: dark wet earth (barn yards, farmyard, dirt-track hollows) with glossy puddles
+  float mudK = smoothstep(0.28, 0.7, E.g + (nF - 0.5) * 0.5 + (nD - 0.5) * 0.25);
+  float pud = 0.0;
+  if (mudK > 0.001) {
+    vec3 mc = c_mud * (0.72 + 0.32 * nD) * mix(1.0, 0.85 + 0.25 * cel2, aaF);
+    col = mix(col, mc, mudK * 0.88); bump = mix(bump, cel2 * 0.5 + nX * 0.5, mudK);
+    pud = smoothstep(0.66, 0.74, E.g * 0.55 + texture2D(uNoise, p * 0.11 + 0.4).r * 0.6) * mudK;
+    col = mix(col, c_mud * 0.38 + vec3(0.02, 0.03, 0.045), pud * 0.85); bump *= 1.0 - pud;
+  }
   // sand / wet sand
   float sand = smoothstep(0.35, 0.65, A.r + wn * 0.6);
   vec3 sc = mix(c_wetSand, c_sand, smoothstep(0.05, 0.6, vWPos.y)) * (0.9 + 0.14 * nD);
@@ -423,7 +712,7 @@ float tRough = 0.95; float tBump = 0.0; vec3 tEmis = vec3(0.0);
     float wy = vWPos.y;
     float slopeB = 1.0 - smoothstep(0.7, 0.95, tn.y);
     vec3 earth = mix(c_mud * 1.15, c_dirt * 0.95, smoothstep(-0.2, 1.2, wy)) * (0.85 + 0.25 * nD);
-    float bare = Dm.r * clamp(slopeB * (0.6 + 0.7 * smoothstep(0.35, 0.7, nF + (nX - 0.5) * 0.4)) + (1.0 - smoothstep(0.15, 0.9, wy)), 0.0, 1.0);
+    float bare = (1.0 - sand * 0.85) * Dm.r * clamp(slopeB * (0.6 + 0.7 * smoothstep(0.35, 0.7, nF + (nX - 0.5) * 0.4)) + (1.0 - smoothstep(0.15, 0.9, wy)), 0.0, 1.0);
     col = mix(col, earth, bare * 0.9);
     float peb = Dm.r * smoothstep(-0.1, 0.15, wy) * (1.0 - smoothstep(0.4, 0.9, wy)) * smoothstep(0.35, 0.6, nD + nF * 0.3);
     col = mix(col, c_gravel * (0.75 + 0.45 * cel2), peb * 0.75);
@@ -457,7 +746,8 @@ float tRough = 0.95; float tBump = 0.0; vec3 tEmis = vec3(0.0);
     rc *= mix(vec3(0.97, 0.98, 1.02), vec3(1.05, 1.0, 0.93), nM);
     if (inQ > 0.01) {
       // quarry cut faces: bold sedimentary bands (cream / ochre / grey / rust), drill marks, pale ledge lips
-      float bandY = wp3.y * 2.1 + r0 * 1.2 + r1 * 0.35;
+      float qw = texture2D(uNoise, wp3.xz * 0.06 + 0.3).r * 2.0 - 1.0;
+      float bandY = wp3.y * 2.1 + r0 * 1.2 + r1 * 0.35 + qw * 0.9; // noise-warped strata: no perfect rings
       float bi = floor(bandY);
       float bh = wHash(bi * 3.71 + 1.3);
       vec3 bc = bh < 0.3 ? vec3(0.74, 0.66, 0.54) : bh < 0.55 ? vec3(0.72, 0.52, 0.34) : bh < 0.8 ? vec3(0.52, 0.51, 0.5) : vec3(0.58, 0.38, 0.27);
@@ -480,12 +770,22 @@ float tRough = 0.95; float tBump = 0.0; vec3 tEmis = vec3(0.0);
   col = mix(col, col * 0.85, (1.0 - smoothstep(0.7, 1.0, abs(vWPos.y - 0.85 - (nF - 0.5) * 0.3) * 6.0)) * Dm.b * 0.6); // tide line
   tRough = mix(tRough, 0.35, wetRim * Dm.b);
   col *= mix(0.8, 1.0, smoothstep(-0.1, 0.25, vWPos.y));
+  // grounding: small, soft contact shadow under rocks / shrubs / stumps (strength varies per stamp)
+  ${q === 'low' ? '' : 'col *= 1.0 - smoothstep(0.3, 0.95, Fm.b + (nF - 0.5) * 0.1) * 0.32;'}
+  // waterline: wet sand / dark mud gradient up the bank
+  {
+    float wy = vWPos.y;
+    float wet = (1.0 - smoothstep(0.1, 0.5 + nF * 0.15, wy)) * step(-0.8, wy) * (1.0 - steep * 0.25);
+    col = mix(col, col * mix(vec3(0.5, 0.48, 0.46), vec3(0.68, 0.64, 0.6), smoothstep(-0.3, 0.3, wy)), wet * 0.75);
+    tRough = mix(tRough, 0.18, wet);
+  }
   // macro relief (baked exaggerated sun-facing + cavity) and elevation tint: highlands warmer /
   // brighter, valley floors slightly deeper, so Radar Peak and the cliff ring read from the overview
-  col *= mix(1.0, Dm.a * 2.0, ${q === 'low' ? '0.85' : '0.7'} * (1.0 - Dm.r * 0.75));
+  col *= mix(1.0, Dm.a * 2.0, ${q === 'low' ? '0.45' : '0.7'} * (1.0 - Dm.r * 0.75));
   col *= mix(vec3(0.96, 0.98, 0.95), vec3(1.1, 1.05, 0.95), smoothstep(3.0, 26.0, vWPos.y));
   // baked contact AO
-  col *= mix(${q === 'low' ? '0.25' : '0.4'}, 1.0, B.a);
+  col *= mix(${q === 'low' ? '0.92' : '0.4'}, 1.0, B.a);
+  tRough = mix(tRough, 0.14, pud);
   diffuseColor.rgb = col;
   tBump = bump;
 }
@@ -665,6 +965,8 @@ float rBump = 0.0;`)
     col = mix(col, cLine, max(e1, e2) * 0.85 * wear * aa);
     col = mix(col, cYel, cl * 0.8 * wear * aa);
     col *= 0.85 + 0.15 * smoothstep(0.0, 0.05, min(u, 1.0 - u));
+    // crumbling edge: dust / soil blown onto the outer 30 cm of asphalt, patchy
+    col = mix(col, cDirt * (0.7 + 0.3 * nD), (1.0 - smoothstep(0.0, 0.05 + nF * 0.03, min(u, 1.0 - u))) * smoothstep(0.35, 0.7, nF + nD * 0.3) * 0.55);
     a = smoothstep(0.0, 0.02 + nD * 0.03, u) * smoothstep(1.0, 0.98 - nD * 0.03, u);
     rBump = nD * 0.6 + cel * 0.4;
   } else {

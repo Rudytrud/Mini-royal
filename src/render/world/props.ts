@@ -292,7 +292,7 @@ function crane(P: Parts, o: Obstacle, jibAngle: number) {
   const apexY = top + 6.5;
   for (const [cx, cz] of [[-0.6, -0.6], [0.6, -0.6], [0.6, 0.6], [-0.6, 0.6]] as [number, number][]) P.beam(o.x + cx * 1.6, top + 0.5, o.z + cz * 1.6, o.x + cx * 0.3, apexY, o.z + cz * 0.3, 0.12, YEL, M.paint);
   // jib (triangular lattice) and counter jib
-  const jl = 22, cl = 8, jy = top + 1.0, jh = 1.4;
+  const jl = 15, cl = 6, jy = top + 1.0, jh = 1.4;
   const rails = [[-0.7, 0], [0.7, 0], [0, jh]] as [number, number][];
   for (const [sd, yy] of rails) { const a = W(-cl, sd, jy + yy), b = W(jl, sd * (yy ? 1 : 1), jy + yy * (yy ? 0.6 : 1)); P.beam(a[0], a[1], a[2], b[0], b[1], b[2], 0.12, YEL, M.paint); }
   for (let t = -cl; t < jl; t += 1.6) {
@@ -312,13 +312,7 @@ function crane(P: Parts, o: Obstacle, jibAngle: number) {
   const hookY = base + 10.5;
   P.box(tp[0] - 0.02, tp[0] + 0.02, hookY + 0.6, jy - 0.3, tp[2] - 0.02, tp[2] + 0.02, 0x2a2a2a, M.metal);
   P.cbox(tp[0], hookY + 0.4, tp[2], 0.5, 0.5, 0.3, YEL, M.paint, -jibAngle);
-  for (const [dx, dz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) P.beam(tp[0], hookY + 0.3, tp[2], tp[0] + dx * 1.2 * ca - dz * 3 * sa, hookY - 1.2, tp[2] + dx * 1.2 * sa + dz * 3 * ca, 0.03, 0x2a2a2a, M.metal);
-  const cc = 0x2e6fa8;
-  const Lc = new Parts();
-  container(Lc, -1.22, 1.22, 0, 2.5, -3.03, 3.03, cc, o.id);
-  const g2 = Lc.merge()!;
-  P.add(g2, new THREE.Matrix4().makeRotationY(-jibAngle + Math.PI / 2).setPosition(tp[0], hookY - 3.7, tp[2]), -1 as any, M.corrX);
-  g2.dispose();
+  // (no hanging load: a container floating mid-air read as a bug — the hook block hangs empty)
   // warning light
   P.cyl(o.x, apexY, o.z, 0.15, 0.15, 0.3, 8, 0xff5a3a, M.lamp);
 }
@@ -541,6 +535,86 @@ function decals(stat: ChunkedParts) {
 }
 
 // ------------------------------------------------------------------ main obstacle pass
+// ------------------------------------------------------------------ harbour quay (west waterfront)
+/** quay edge samples (edge point on the waterline, outward normal into the water, deck height) — used by kit/dressing.ts */
+export const QUAY: { x: number; z: number; nx: number; nz: number; y: number }[] = [];
+function quay(stat: ChunkedParts) {
+  QUAY.length = 0;
+  const deck = 1.78, bottom = -2.2, z0 = 94, z1 = 134.5, step = 1.5;
+  const shoreX = (z: number) => { for (let x = 34; x > -12; x -= 0.1) if (heightAt(x, z) < 0.05) return x + 0.05; return NaN; };
+  const raw: [number, number][] = [];
+  for (let z = z0; z <= z1 + 1e-6; z += step) { const x = shoreX(z); if (!isNaN(x)) raw.push([x, z]); }
+  if (raw.length < 3) return;
+  const pts = raw.map(([x, z], i) => [(raw[Math.max(0, i - 1)][0] + x * 2 + raw[Math.min(raw.length - 1, i + 1)][0]) / 4, z] as [number, number]);
+  const inl = (x: number, z: number) => { let d = 1.5; while (d < 7 && heightAt(x + d, z) < deck - 0.05) d += 0.25; return d + 0.5; };
+  const COL = 0xaaa59a, FACE = 0x9a9387, COP = 0xd8d2c4, WET = 0x3c4637, YELLOW = 0xe2b22e, GALV = 0x8d9296;
+  let run = 0;
+  const marks: { x: number; z: number; kind: 'bollard' | 'ladder'; n: number[] }[] = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [ax, az] = pts[i], [bx, bz] = pts[i + 1];
+    const P = stat.at((ax + bx) / 2, (az + bz) / 2);
+    const ia = inl(ax, az), ib = inl(bx, bz);
+    const dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz), nx = -dz / L, nz = dx / L;
+    const n = nx < 0 ? [nx, nz] : [-nx, -nz];
+    QUAY.push({ x: ax, z: az, nx: n[0], nz: n[1], y: deck });
+    const q = (p: number[][], col: number, mat: number, want: number[]) => {
+      const [A, B, C] = p; const ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], vx = C[0] - A[0], vy = C[1] - A[1], vz = C[2] - A[2];
+      const cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx;
+      if (cx * want[0] + cy * want[1] + cz * want[2] >= 0) P.quad(p[0], p[1], p[2], p[3], col, mat); else P.quad(p[0], p[3], p[2], p[1], col, mat);
+    };
+    const o = (x: number, z: number, d: number): [number, number] => [x + n[0] * d, z + n[1] * d];
+    // deck slab + back skirt
+    q([[ax, deck, az], [bx, deck, bz], [bx + ib, deck, bz], [ax + ia, deck, az]], COL, M.concrete, [0, 1, 0]);
+    q([[ax + ia, deck, az], [bx + ib, deck, bz], [bx + ib, deck - 1.2, bz], [ax + ia, deck - 1.2, az]], COL, M.concrete, [-n[0], 0, -n[1]]);
+    // cut-stone sea wall (masonry pattern), proud dark waterline/algae band
+    q([[ax, bottom, az], [bx, bottom, bz], [bx, deck, bz], [ax, deck, az]], FACE, M.stone, [n[0], 0, n[1]]);
+    { const [a0x, a0z] = o(ax, az, 0.04), [b0x, b0z] = o(bx, bz, 0.04); q([[a0x, -0.6, a0z], [b0x, -0.6, b0z], [b0x, 0.55, b0z], [a0x, 0.55, a0z], ], WET, M.stone, [n[0], 0, n[1]]); }
+    // coping: chunky light stones overhanging the face (reads as a hard edge from above), yellow safety line on the deck
+    const ang = Math.atan2(dx, dz);
+    { const [cx, cz] = o((ax + bx) / 2, (az + bz) / 2, -0.2); P.cbox(cx, deck + 0.09, cz, 0.8, 0.22, L - 0.03, i % 2 ? COP : 0xc9c3b6, M.stone, ang); }
+    { const [cx, cz] = o((ax + bx) / 2, (az + bz) / 2, -1.05); P.cbox(cx, deck + 0.012, cz, 0.14, 0.02, L, YELLOW, M.paint, ang); }
+    P.cbox(ax + n[0] * 0.01, (deck + bottom) / 2, az, 0.03, deck - bottom, 0.05, 0x6f6a60, M.plain, ang);
+    // fixtures along the edge: bollard every 6 m, ladder every 18 m, yellow rail segments in between
+    const steps = Math.max(1, Math.round(L / 0.5));
+    for (let k = 0; k < steps; k++) {
+      const t = (k + 0.5) / steps, x = ax + dx * t, z = az + dz * t;
+      run += L / steps;
+      const idx = Math.floor(run / 6), prev = Math.floor((run - L / steps) / 6);
+      if (idx !== prev) marks.push({ x, z, kind: idx % 3 === 1 ? 'ladder' : 'bollard', n });
+    }
+  }
+  const near = (x: number, z: number) => marks.some((m) => Math.hypot(m.x - x, m.z - z) < 1.4);
+  for (const m of marks) {
+    const P = stat.at(m.x, m.z);
+    if (m.kind === 'bollard') {
+      const x = m.x - m.n[0] * 0.5, z = m.z - m.n[1] * 0.5;
+      P.cyl(x, deck + 0.14, z, 0.18, 0.21, 0.5, 10, 0x2a2c2e, M.metal); P.cyl(x, deck + 0.64, z, 0.27, 0.2, 0.1, 10, 0x2a2c2e, M.metal); P.cyl(x, deck + 0.74, z, 0.19, 0.27, 0.06, 10, 0x34373a, M.metal); P.cyl(x, deck + 0.32, z, 0.185, 0.185, 0.08, 10, YELLOW, M.paint);
+    } else {
+      // ladder: stiles hooked over the coping and down the face to below the waterline
+      const tx = -m.n[1], tz = m.n[0];
+      for (const sd of [-0.28, 0.28]) {
+        const x = m.x + tx * sd, z = m.z + tz * sd;
+        P.beam(x - m.n[0] * 0.25, deck + 0.95, z - m.n[1] * 0.25, x + m.n[0] * 0.12, deck + 0.95, z + m.n[1] * 0.12, 0.06, YELLOW, M.paint);
+        P.beam(x + m.n[0] * 0.12, deck + 0.95, z + m.n[1] * 0.12, x + m.n[0] * 0.12, -0.9, z + m.n[1] * 0.12, 0.06, GALV, M.metal);
+        P.beam(x - m.n[0] * 0.25, deck + 0.95, z - m.n[1] * 0.25, x - m.n[0] * 0.25, deck + 0.2, z - m.n[1] * 0.25, 0.06, YELLOW, M.paint);
+      }
+      for (let y = -0.6; y < deck; y += 0.32) P.beam(m.x + m.n[0] * 0.12 - tx * 0.28, y, m.z + m.n[1] * 0.12 - tz * 0.28, m.x + m.n[0] * 0.12 + tx * 0.28, y, m.z + m.n[1] * 0.12 + tz * 0.28, 0.04, GALV, M.metal);
+    }
+  }
+  // yellow safety-rail segments (posts every 2 m, top + mid rail) where no bollard / ladder is
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [ax, az] = pts[i], [bx, bz] = pts[i + 1];
+    const n = QUAY[i], P = stat.at(ax, az);
+    const pa = [ax - n.nx * 0.45, az - n.nz * 0.45], pb = [bx - n.nx * 0.45, bz - n.nz * 0.45];
+    if (near(pa[0], pa[1]) || near(pb[0], pb[1]) || i % 4 === 3) continue;
+    for (const [x, z] of [pa]) P.box(x - 0.04, x + 0.04, deck + 0.18, deck + 1.05, z - 0.04, z + 0.04, YELLOW, M.paint);
+    P.beam(pa[0], deck + 1.05, pa[1], pb[0], deck + 1.05, pb[1], 0.06, YELLOW, M.paint);
+    P.beam(pa[0], deck + 0.62, pa[1], pb[0], deck + 0.62, pb[1], 0.04, YELLOW, M.paint);
+    if (near(bx - n.nx * 0.45 + (bx - ax), bz - n.nz * 0.45 + (bz - az)) || i % 4 === 2) P.box(pb[0] - 0.04, pb[0] + 0.04, deck + 0.18, deck + 1.05, pb[1] - 0.04, pb[1] + 0.04, YELLOW, M.paint);
+  }
+  { const [x, z] = pts[pts.length - 1]; QUAY.push({ x, z, nx: QUAY[QUAY.length - 1].nx, nz: QUAY[QUAY.length - 1].nz, y: deck }); }
+}
+
 export function buildProps(stat: ChunkedParts) {
   const stacked = new Set<number>();
   for (const o of MAP.obstacles) {
@@ -565,12 +639,13 @@ export function buildProps(stat: ChunkedParts) {
       case 'barrel': barrels(P, o); break;
       case 'tank': tank(P, o); break;
       case 'silo': silo(P, o); break;
-      case 'crane': crane(P, o, o.x > 20 ? Math.PI * 0.97 : Math.PI * 0.5 + 0.35); break; // jibs swing over the quay / yard
+      case 'crane': crane(P, o, o.x > 40 ? 0.12 : Math.PI); break; // jibs point over the east container stacks / west water, not across the yard // jibs swing over the quay / yard
     }
     if (o.kind !== 'crane' && !(o.kind === 'container' && o.variant === 1)) groundAO(P.geos.slice(p0), heightAt(o.x, o.z), Math.min(2.2, o.h), 0.3);
   }
   bridges(stat);
   docks(stat);
+  quay(stat);
   streetLamps(stat);
   decals(stat);
 }

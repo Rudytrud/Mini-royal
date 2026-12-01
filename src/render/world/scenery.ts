@@ -9,8 +9,9 @@ import { MAP, heightAt, coastRadius, distToRoad, distToRiver, riverHalfAt, onBri
 import { fbm } from '../../shared/rng';
 import type { Quality } from '../contracts';
 import { ChunkedParts, Parts, M, h1, facetedRock } from './geom';
-import { occupancy } from './vegetation';
-import { EXT, SN } from './terrain';
+import { occupancy, taper } from './vegetation';
+import { EXT, SN, forestAt, splatAt, pathAt } from './terrain';
+import { setFoamEmitters } from './water';
 import { lawnLayout, lawnOK } from './lawn';
 
 const smooth = (e0: number, e1: number, x: number) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
@@ -112,7 +113,7 @@ export function buildScenery(stat: ChunkedParts, q: Quality) {
       for (let k = 0; k < n; k++) {
         const a = h1(f.seed + k * 3.1) * Math.PI * 2, d = k === 0 ? 0 : 0.9 + h1(f.seed * 1.3 + k) * 1.6;
         const r = k === 0 ? 0.9 + h1(f.seed * 2.9) * 0.6 : 0.3 + h1(f.seed + k * 7.7) * 0.5;
-        if (occ(f.x + Math.cos(a) * d, f.z + Math.sin(a) * d)) continue;
+        if (occ(f.x + Math.cos(a) * d, f.z + Math.sin(a) * d, 1)) continue;
         rock(f.x + Math.cos(a) * d, f.z + Math.sin(a) * d, r, r * (0.7 + h1(f.seed * 4.4 + k) * 0.6), f.seed + k * 17, 0x968c7f, 0.3, 0.25);
       }
     } else if (f.kind === 'fence' || (f.kind === 'hedge' && h1(f.seed * 2.2) < 0.25)) {
@@ -123,7 +124,7 @@ export function buildScenery(stat: ChunkedParts, q: Quality) {
       let k = 0;
       for (let s = s0; s < s1 - 0.1; s += 2.4, k++) {
         const x0 = f.x + tx * s, z0 = f.z + tz * s, s2 = Math.min(s1, s + 2.4), x1 = f.x + tx * s2, z1 = f.z + tz * s2;
-        if (distToRoad(x1, z1) < 2 || occ(x1, z1) || (f.kind === 'hedge' && !lawnOK(x1, z1, 0.5))) break;
+        if (distToRoad(x1, z1) < 2 || occ(x1, z1, 1) || occ((x0 + x1) / 2, (z0 + z1) / 2, 1) || (f.kind === 'hedge' && !lawnOK(x1, z1, 0.5))) break;
         const g0 = heightAt(x0, z0), g1 = heightAt(x1, z1);
         const lean = (h1(f.seed + k) - 0.5) * 0.08;
         P.beam(x0, g0 - 0.25, z0, x0 + lean, g0 + 1.0, z0, 0.12, 0x7a6a54, M.bark);
@@ -135,7 +136,132 @@ export function buildScenery(stat: ChunkedParts, q: Quality) {
       shed(P, f.x, f.z, f.rot, f.seed);
     }
   }
+
+  // ---- 4b. a few round hay bales (decor) lying on the mown swaths of the hay / stubble lawn fields
+  for (const f of lawn.fields) {
+    if (f.type === 1) continue;
+    const n = 2 + Math.floor(h1(f.x0 * 3.1 + f.z0) * 2);
+    for (let k = 0; k < n; k++) {
+      const x = f.x0 + 2 + h1(f.x0 + k * 5.3) * (f.x1 - f.x0 - 4), z = f.z0 + 2 + h1(f.z0 + k * 7.9) * (f.z1 - f.z0 - 4);
+      if (occ(x, z, 1)) continue;
+      const P = stat.at(x, z), g = heightAt(x, z), rot = h1(k * 3.3 + f.x1) * Math.PI, r = 0.55;
+      const b = new THREE.CylinderGeometry(r, r, 1.15, 14, 1); b.rotateZ(Math.PI / 2); b.rotateY(rot); b.translate(x, g + r - 0.06, z);
+      P.add(b, null, 0xd2ad5c, M.hay); b.dispose();
+      for (const sgn of [-1, 1]) {
+        const e = new THREE.CircleGeometry(r * 0.96, 14); e.rotateY(Math.PI / 2 * sgn); e.rotateY(rot);
+        e.translate(x + Math.cos(-rot) * 0.58 * sgn, g + r - 0.06, z + Math.sin(-rot) * 0.58 * sgn);
+        P.add(e, null, 0xb08a44, M.hay); e.dispose();
+      }
+    }
+  }
+  // ---- 4c. quarry: scree / rubble fans at the foot of each terrace wall (irregular, with gaps, so the
+  // terraces stop reading as perfect rings) + rubble skirts round the boulders that sit in the pit
+  {
+    const QX = 98, QZ = 92, dq = q === 'low' ? 0.5 : 1;
+    for (let k = 0; k < 3; k++) {
+      const R = k * 6.5 + 5.0, n = Math.round((20 + k * 14) * dq);
+      for (let i = 0; i < n; i++) {
+        const th = (i / n) * Math.PI * 2 + (h1(i * 3.7 + k) - 0.5) * 0.2;
+        const fan = fbm(Math.cos(th) * 2 + k * 3, Math.sin(th) * 2, 2, 404 + k);
+        if (fan < -0.05) continue; // gaps between fans
+        const m = 2 + Math.floor(h1(i * 5.1 + k) * 4 + fan * 4);
+        for (let j = 0; j < m; j++) {
+          const rr = R - h1(i * 7.3 + j + k) * (0.8 + fan * 2.2), tj = th + (h1(i * 2.9 + j * 1.3 + k) - 0.5) * 0.12;
+          const x = QX + Math.cos(tj) * rr, z = QZ + Math.sin(tj) * rr;
+          if (occ(x, z)) continue;
+          const r = 0.15 + h1(i * 9.7 + j + k * 3) * (0.25 + fan * 0.4);
+          rock(x, z, r, r * (0.5 + h1(i + j * 3.3) * 0.5), i * 31.7 + j * 7 + k * 101, h1(i + j) < 0.5 ? 0xa89a86 : 0x8e8272, 0.3, 0.3);
+        }
+      }
+    }
+    for (const o of MAP.obstacles) {
+      if (Math.hypot(o.x - QX, o.z - QZ) > 25 || o.kind === 'tree' || o.kind === 'pine') continue;
+      if (!/rock|boulder/.test(String(o.kind))) continue;
+      const rad = (o.r > 0 ? o.r : Math.max(o.w, o.d) / 2) + 0.15;
+      const n = Math.round(7 * dq);
+      for (let j = 0; j < n; j++) {
+        const r = 0.12 + h1(o.id * 5 + j) * 0.22;
+        const a = h1(o.id * 3.1 + j * 1.7) * Math.PI * 2, d = rad + r + h1(o.id + j * 2.3) * 0.6;
+        const x = o.x + Math.cos(a) * d, z = o.z + Math.sin(a) * d;
+        rock(x, z, r, r * 0.6, o.id * 17.3 + j, 0x9a8e7e, 0.3, 0.35);
+      }
+    }
+  }
+  // ---- 5. woodland floor + river margins (nature dressing)
+  natureDressing(stat, q, rock);
 }
+
+/** woodland floor (stones, fallen branches) + river-margin rocks: decorative, merged into the static chunks */
+function natureDressing(stat: ChunkedParts, q: Quality, rock: (x: number, z: number, r: number, hgt: number, seed: number, tint?: number, lean?: number, sink?: number) => void) {
+  if (q !== 'low') {
+    // deliberate clusters at tree bases (sticks + a few half-buried stones); open field centres stay empty
+    const okAt = (x: number, z: number, pad: number) => !(heightAt(x, z) < 0.6 || occ(x, z, pad) || distToRoad(x, z) < 2 || onBridge(x, z) || distToRiver(x, z) < riverHalfAt(x, z) + 1
+      || pathAt(x, z) > 0.3 || splatAt('C', x, z, 0) > 0.3 || splatAt('B', x, z, 1) > 0.3 || splatAt('B', x, z, 2) > 0.3 || splatAt('A', x, z, 2) > 0.6);
+    const share = q === 'high' ? 1 : 0.55;
+    for (const o of MAP.obstacles) {
+      if (o.kind !== 'tree' && o.kind !== 'pine') continue;
+      const fo = forestAt(o.x, o.z), k = o.id;
+      if (h1(k * 5.3 + 0.7) > (0.25 + fo * 0.5) * share) continue;
+      const side = h1(k * 2.2) * Math.PI * 2;
+      // stones: 1-3, tucked against the trunk side
+      if (h1(k * 3.9) < 0.6) {
+        const n = 1 + Math.floor(h1(k * 3.3) * 3);
+        for (let i = 0; i < n; i++) {
+          const a = side + (h1(k * 7 + i) - 0.5) * 1.4, d = 1.0 + h1(k * 11 + i) * 1.2;
+          const x = o.x + Math.cos(a) * d, z = o.z + Math.sin(a) * d;
+          if (!okAt(x, z, 0)) continue;
+          const r = (i ? 0.12 : 0.2) + h1(k * 13 + i) * (i ? 0.14 : 0.26);
+          rock(x, z, r, r * (0.55 + h1(k * 17 + i) * 0.5), k * 19.7 + i, fo > 0.4 ? 0x8a8a7a : 0x9a9082, 0.4, 0.3);
+        }
+      }
+      // sticks: 1-3 fallen branches on the opposite side, roughly parallel (blown down together)
+      if (fo > 0.15 && h1(k * 8.1) < 0.7) {
+        const n = 1 + Math.floor(h1(k * 9.3) * 3), th0 = h1(k * 4.1) * Math.PI;
+        for (let i = 0; i < n; i++) {
+          const a = side + Math.PI + (h1(k * 5 + i) - 0.5) * 1.2, d = 1.4 + h1(k * 6 + i) * 1.6;
+          const x = o.x + Math.cos(a) * d, z = o.z + Math.sin(a) * d;
+          if (!okAt(x, z, 1)) continue;
+          const P = stat.at(x, z);
+          const L = 0.9 + h1(k * 2.3 + i) * 1.4, th = th0 + (h1(k * 3 + i) - 0.5) * 0.7, r0 = 0.045 + h1(k * 6.7 + i) * 0.045;
+          const cx = Math.cos(th), cz = Math.sin(th);
+          const ax = x - cx * L / 2, az = z - cz * L / 2, bx = x + cx * L / 2, bz = z + cz * L / 2;
+          const ya = heightAt(ax, az) + r0 * 0.35, yb = heightAt(bx, bz) + r0 * 0.2;
+          const bc = h1(k * 8.8 + i) < 0.4 ? 0x8a7c68 : 0x5e4a36;
+          taper(P, ax, ya, az, bx, yb, bz, r0, r0 * 0.35, bc, M.bark);
+          if (h1(k * 9.9 + i) < 0.6) {
+            const t = 0.3 + h1(k * 3.1 + i) * 0.4, ta = th + (i % 2 ? 0.7 : -0.7), tl = 0.3 + h1(k * 5.5 + i) * 0.4;
+            const px = ax + (bx - ax) * t, pz = az + (bz - az) * t, py = ya + (yb - ya) * t;
+            const ex = px + Math.cos(ta) * tl, ez = pz + Math.sin(ta) * tl;
+            taper(P, px, py, pz, ex, heightAt(ex, ez) + 0.03, ez, r0 * 0.45, r0 * 0.15, bc, M.bark, 4);
+          }
+        }
+      }
+    }
+  }
+  // river margins: clusters of big rounded boulders half in the water / on the pebble bar
+  const dens = q === 'low' ? 0.5 : 1;
+  for (let z = -175; z <= 175; z += 4) for (let x = -175; x <= 175; x += 4) {
+    const jx = x + (h1(x * 0.7 + z * 1.9) - 0.5) * 4, jz = z + (h1(x * 1.3 - z * 0.3) - 0.5) * 4;
+    const h = heightAt(jx, jz);
+    if (h < -0.3 || h > 0.8 || Math.hypot(jx, jz) > 165 || Math.hypot(jx - 22, jz - 122) < 42) continue;
+    const dr = distToRiver(jx, jz), rh = riverHalfAt(jx, jz);
+    if (dr < rh - 1.5 || dr > rh + 2.5) continue;
+    if (onBridge(jx, jz) || distToRoad(jx, jz) < 4 || MAP.bridges.some((b) => Math.abs(jx - b.x) < b.w / 2 + 6 && Math.abs(jz - b.z) < b.d / 2 + 6)) continue;
+    const seed = jx * 5.1 + jz * 9.7;
+    if (h1(seed) > 0.3 * dens) continue;
+    const n = 2 + Math.floor(h1(seed * 1.7) * 3);
+    for (let i = 0; i < n; i++) {
+      const ox = i ? (h1(seed + i * 3.1) - 0.5) * 3.2 : 0, oz = i ? (h1(seed + i * 5.7) - 0.5) * 3.2 : 0;
+      const r = i ? 0.5 + h1(seed * 2.3 + i) * 0.7 : 1.1 + h1(seed * 2.9) * 0.8;
+      const rx = jx + ox, rz = jz + oz;
+      if (occ(rx, rz, 1)) continue;
+      rock(rx, rz, r, r * (0.75 + h1(seed * 3.7 + i) * 0.4) + Math.max(0, -heightAt(rx, rz)), seed + i * 7, h1(seed * 4.4 + i) < 0.5 ? 0x8d877c : 0x7f786c, 0.6, 0.3);
+      if (heightAt(rx, rz) < 0.12) FOAM.push([rx, rz, r * 0.8]);
+    }
+  }
+  setFoamEmitters(FOAM);
+}
+const FOAM: [number, number, number][] = [];
 
 const SHED_W = [0x8a6a48, 0x6f7f68, 0x9c5a3c, 0x7d6b5a];
 /** small timber tool shed (decor only): plank walls, corrugated lean-to or pitched roof, door, base */

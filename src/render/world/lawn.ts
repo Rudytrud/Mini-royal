@@ -2,7 +2,7 @@
 // hedgerows, post-and-rail fence runs, small tool sheds, rock clusters and tree/shrub groves.
 // Everything is COSMETIC (no colliders), placed only on open, gently sloped lawn that is clear of
 // roads, river banks, POI pads, colliders, bridges and loot crates. Deterministic from the map seed.
-import { MAP, heightAt, coastRadius, distToRiver, riverHalfAt, distToRoad } from '../../shared/map';
+import { MAP, heightAt, coastRadius, distToRiver, riverHalfAt, distToRoad, doorApproach } from '../../shared/map';
 import { Rng } from '../../shared/rng';
 
 export type LawnKind = 'hedge' | 'fence' | 'shed' | 'rocks' | 'grove';
@@ -23,7 +23,9 @@ function occ(): Uint8Array {
   const p = 1.2;
   for (const b of MAP.buildings) mark(b.x - b.w / 2 - p - 1.5, b.x + b.w / 2 + p + 1.5, b.z - b.d / 2 - p - 1.5, b.z + b.d / 2 + p + 1.5, 3);
   for (const a of MAP.aabbs) mark(a.minX - p, a.maxX + p, a.minZ - p, a.maxZ + p, 3);
-  for (const c of MAP.circles) mark(c.x - c.r - p, c.x + c.r + p, c.z - c.r - p, c.z + c.r + p, 1);
+  // trees = soft (bit 1); every other round collider (stumps, rock clusters, barrels...) is hard
+  for (const c of MAP.circles) { const o = MAP.obstacles[c.src]; const tree = !!o && (o.kind === 'tree' || o.kind === 'pine'); mark(c.x - c.r - p, c.x + c.r + p, c.z - c.r - p, c.z + c.r + p, tree ? 1 : 3); }
+  for (const b of MAP.buildings) { const f = doorApproach(b); mark(f.x0 - p, f.x1 + p, f.z0 - p, f.z1 + p, 3); }
   for (const b of MAP.bridges) mark(b.x - b.w / 2 - 4, b.x + b.w / 2 + 4, b.z - b.d / 2 - 4, b.z + b.d / 2 + 4, 3);
   for (const c of MAP.crates) mark(c.pos.x - 3, c.pos.x + 3, c.pos.z - 3, c.pos.z + 3, 3);
   return grid;

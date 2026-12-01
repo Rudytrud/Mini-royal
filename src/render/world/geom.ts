@@ -10,6 +10,9 @@ export const M = {
   plain: 0, plaster: 1, planks: 2, tiles: 3, corr: 4, stone: 5, brick: 6, concrete: 7, metal: 8,
   gold: 9, vplanks: 10, glass: 11, leaf: 12, asphalt: 13, cloth: 14, hay: 15, corrX: 16, corrZ: 17,
   lamp: 18, rock: 19, bark: 20, paint: 21, card: 22,
+  /** weathered variants (buildings): plaster with rain streaks / damp patches / spalls, roof tiles with
+   *  per-tile tone + grime runs, the same with moss, rubber/plastic (matte dark) */
+  plasterW: 23, tilesW: 24, tilesMoss: 25, rubber: 26,
 } as const;
 
 const _c = new THREE.Color();

@@ -100,7 +100,55 @@ ${opts.cards ? `if (floor(vMat + 0.5) != 22.0) { diffuseColor = vec4(diffuse * v
   vec3 col = diffuseColor.rgb;
   float pat = 1.0;
   vec2 sd = normalize(wn.xz + vec2(1e-5, 0.0)); vec2 sp = vec2(-sd.y, sd.x);
-  if (m < 0.5) {               // plain painted
+  if (m > 22.5 && m < 23.5) {  // 23 weathered plaster: rain streaks, damp / sun-bleached patches, spalls
+    float bl = texture2D(uNoise, puv * 0.11).g;
+    pat = (0.9 + 0.14 * nF) * (0.93 + 0.09 * bl) * (0.96 + 0.08 * nD);
+    float wall = 1.0 - step(0.45, an.y);
+    float st = texture2D(uNoise, vec2(puv.x * 0.9, puv.y * 0.045)).r;
+    float st2 = texture2D(uNoise, vec2(puv.x * 3.1 + 0.3, puv.y * 0.09)).a;
+    float streak = smoothstep(0.56, 0.86, st * 0.65 + st2 * 0.45) * wall;
+    col *= 1.0 - streak * 0.14;
+    col = mix(col, col * vec3(0.9, 0.85, 0.76), smoothstep(0.55, 0.9, nM) * 0.45);
+    float spall = smoothstep(0.8, 0.86, texture2D(uNoise, puv * 0.19 + 0.41).b * 0.6 + texture2D(uNoise, puv * 0.07).r * 0.5) * wall;
+    if (spall > 0.01) { // exposed brick under broken plaster
+      float v = puv.y / 0.12; float ri = floor(v); float fv = fract(v);
+      float u = puv.x / 0.25 + mod(ri, 2.0) * 0.5; float fu = fract(u);
+      float mortar = smoothstep(0.0, 0.08, fu) * smoothstep(1.0, 0.92, fu) * smoothstep(0.0, 0.14, fv) * smoothstep(1.0, 0.86, fv);
+      col = mix(col, vec3(0.5, 0.27, 0.19) * mix(0.62, 1.0, mortar) * (0.85 + 0.3 * wHash(ri * 5.0 + floor(u))), spall * 0.9);
+      pBump = mortar * spall;
+    }
+    pBump += nD * 0.35 + nF * 0.4; pRough = 0.9 + 0.08 * streak;
+  } else if (m > 23.5 && m < 25.5) { // 24 weathered tiles, 25 mossy tiles
+    if (an.y > 0.2) {
+      float r = dot(wp.xz, sd) / 0.4; float ri = floor(r); float rf = fract(r);
+      float a = dot(wp.xz, sp) / 0.36 + wHash(ri) * 0.5; float ai = floor(a); float af = fract(a);
+      float sh = sin(af * 3.14159);
+      float lip = smoothstep(0.0, 0.3, rf);
+      float bev = smoothstep(0.0, 0.12, af) * smoothstep(1.0, 0.88, af); // bevelled tile sides
+      float th = wHash(ri * 7.0 + ai * 1.31);
+      float stepK = 0.62 + 0.38 * smoothstep(0.0, 0.55, rf);          // overlapping course: shadowed under each row lip
+      pat = (0.8 + 0.32 * th) * mix(0.4, 1.0, lip) * (0.72 + 0.3 * sh) * stepK * mix(0.7, 1.0, bev);
+      // per-house dirt / weathering streaks (low frequency, world space) + odd replaced (lighter) tiles
+      float dirt = texture2D(uNoise, vec2(dot(wp.xz, sp) * 0.18, dot(wp.xz, sd) * 0.025) + floor(wp.xz / 9.0) * 0.37).g;
+      col *= 1.0 - smoothstep(0.5, 0.82, dirt) * 0.22;
+      col *= 1.0 + step(0.955, wHash(ri * 3.7 + ai * 5.9)) * 0.18;
+      col *= mix(vec3(1.06, 0.96, 0.9), vec3(0.92, 0.98, 1.04), wHash(ri * 3.1 + ai * 9.7)); // fired-clay tone jitter
+      // grime runs down the slope, darker in the tile gutters
+      float run = texture2D(uNoise, vec2(dot(wp.xz, sp) * 0.6, dot(wp.xz, sd) * 0.05)).r;
+      col *= 1.0 - smoothstep(0.55, 0.85, run) * 0.18 * (1.0 - sh * 0.5);
+      pat *= 0.9 + 0.2 * nM;
+      pBump = sh * 1.0 + rf * 1.8 + bev * 0.5;
+      pRough = 0.68 + 0.2 * th;
+      if (m > 24.5) {
+        float mo = smoothstep(0.66, 0.86, texture2D(uNoise, wp.xz * 0.13 + 0.2).g * 0.8 + nF * 0.35 + (1.0 - lip) * 0.12);
+        mo *= 0.55 + 0.45 * smoothstep(0.3, 0.7, texture2D(uNoise, puv * 1.3).a); // speckled, in the tile gaps
+        col = mix(col, vec3(0.26, 0.3, 0.12) * (0.8 + 0.4 * nD), mo * 0.55);
+        pRough = mix(pRough, 0.97, mo); pBump += mo * nD;
+      }
+    } else { pat = 0.85; pRough = 0.8; }
+  } else if (m > 25.5 && m < 26.5) { // 26 rubber / matte plastic
+    pat = 0.92 + 0.1 * nF; pRough = 0.96; pBump = nD * 0.1;
+  } else if (m < 0.5) {               // plain painted
     pat = 0.94 + 0.12 * nF; pRough = 0.8;
   } else if (m < 1.5) {        // plaster
     float bl = texture2D(uNoise, puv * 0.11).g;
@@ -217,8 +265,17 @@ ${opts.cards ? `if (floor(vMat + 0.5) != 22.0) { diffuseColor = vec4(diffuse * v
     pat = 0.7 + 0.45 * st; pBump = st; pRough = 0.95;
   } else if (m < 21.5) {      // 21 painted wood / misc
     pat = 0.9 + 0.15 * nF; pBump = nD * 0.15; pRough = 0.75;
-  } else {                     // 22 leaf cards (alpha-tested)
+  } else if (m < 22.5) {      // 22 leaf cards (alpha-tested)
     pat = 1.0; pRough = 0.75; pEmis = col * 0.06;
+  } else {                     // 30 vehicle glazing (prop kit): glossy dark glass + fake sky-reflection strip
+    vec3 vd = normalize(cameraPosition - wp);
+    float fres = pow(1.0 - clamp(dot(wn, vd), 0.0, 1.0), 2.0);
+    float sk = fract((wp.x - wp.z) * 0.28 + wp.y * 1.1);
+    float strip = smoothstep(0.0, 0.05, sk) * smoothstep(0.34, 0.26, sk);
+    vec3 skyC = vec3(0.62, 0.76, 0.9);
+    col = col * 0.9 + skyC * (0.12 + 0.3 * fres) + skyC * 0.55 * strip;
+    pat = 1.0; pRough = 0.22; pMetal = 0.15;
+    pEmis = skyC * (0.06 + 0.22 * strip);
   }
   pat = mix(0.95, pat, aa);
   col *= pat;
@@ -235,7 +292,7 @@ ${occl ? `{
   if (t > 0.0 && t < L - 0.3 && vWPos.y > uFocus.y + 1.6) {
     float d = length(w - rd * t);
     float R = 4.2 * t / L;
-    float keep = max(smoothstep(R * 0.8, R, d), 1.0 - smoothstep(uFocus.y + 1.6, uFocus.y + 2.6, vWPos.y));
+    float keep = max(smoothstep(R * 0.95, R, d), 1.0 - smoothstep(uFocus.y + 1.6, uFocus.y + 1.85, vWPos.y)); // narrow edge: clean cutaway, no wide dither band
     ${a2c ? 'diffuseColor.a *= keep; if (diffuseColor.a < 0.01) discard;' : 'if (keep < 0.5) discard;'}
   }
 }` : ''}`)

@@ -1,3 +1,4 @@
+import { splatAt } from './terrain';
 // Decorative set pieces + street clutter. Everything here is COSMETIC: it adds no colliders, is
 // merged into the static chunk geometry (no extra draw calls) and is placed so it never sits in a
 // door approach, on a road, on a bridge, on a loot crate or inside a narrow gap between colliders.
@@ -9,7 +10,7 @@
 //  - quarry: inclined conveyor, crawler crane, haul truck, spoil heaps, generator hut
 //  - farmland: post-and-rail fence runs along the field plots (with gaps), water trough, tractor
 import * as THREE from 'three';
-import { MAP, heightAt, isWater, onBridge, distToRoad, type Building } from '../../shared/map';
+import { MAP, heightAt, isWater, onBridge, distToRoad, doorApproach, type Building } from '../../shared/map';
 import { ChunkedParts, Parts, M, h1, displace, groundAO } from './geom';
 import { PIERS } from './props';
 import { PLOTS } from './terrain';
@@ -26,8 +27,19 @@ const doorZones = MAP.buildings.filter((b) => b.accessible).map((b) => {
   if (b.door === 'w') return { x0: b.x - b.w / 2 - dep, x1: b.x - b.w / 2 + 0.5, z0: b.z - hw, z1: b.z + hw };
   return { x0: b.x + b.w / 2 - 0.5, x1: b.x + b.w / 2 + dep, z0: b.z - hw, z1: b.z + hw };
 });
+const doorZones2 = MAP.buildings.filter((b) => b.accessible).map((b) => doorApproach(b));
+/** painted helipad in the military compound (props.ts decal): keep it clear */
+const HELI = { x: 92, z: -86, r: 5.0 };
 function inDoorZone(x: number, z: number, r: number) {
-  return doorZones.some((d) => x + r > d.x0 && x - r < d.x1 && z + r > d.z0 && z - r < d.z1);
+  return doorZones.some((d) => x + r > d.x0 && x - r < d.x1 && z + r > d.z0 && z - r < d.z1)
+    || doorZones2.some((d) => x + r > d.x0 && x - r < d.x1 && z + r > d.z0 && z - r < d.z1);
+}
+/** true if a decor item of radius r at (x,z) would sit inside any collider footprint / door approach / the helipad */
+export function decorBlocked(x: number, z: number, r: number): boolean {
+  if (Math.hypot(x - HELI.x, z - HELI.z) < HELI.r + r) return true;
+  for (const a of MAP.aabbs) if (x + r > a.minX && x - r < a.maxX && z + r > a.minZ && z - r < a.maxZ) return true;
+  for (const c of MAP.circles) if (Math.hypot(c.x - x, c.z - z) < c.r + r) return true;
+  return inDoorZone(x, z, r * 0.5);
 }
 /** distance from a point to the nearest collider, ignoring the collider(s) with src in `ignore` */
 function colliderDist(x: number, z: number, ignore: (src: number) => boolean): number {
@@ -47,6 +59,7 @@ function canPlace(x: number, z: number, r: number, gap: number, ignore: (src: nu
   if (heightAt(x, z) < 0.45 || isWater(x, z) || onBridge(x, z)) return false;
   if (distToRoad(x, z) < r + 0.4) return false;
   if (inDoorZone(x, z, r)) return false;
+  if (Math.hypot(x - HELI.x, z - HELI.z) < HELI.r + r) return false;
   if (MAP.crates.some((c) => Math.hypot(c.pos.x - x, c.pos.z - z) < r + 1.8)) return false;
   if (MAP.buildings.some((b) => Math.abs(x - b.x) < b.w / 2 + r + 0.05 && Math.abs(z - b.z) < b.d / 2 + r + 0.05)) return false;
   if (taken.some((t) => Math.hypot(t.x - x, t.z - z) < t.r + r + 0.15)) return false;
@@ -89,6 +102,25 @@ const dumpsterGeo = [0x3f6a4a, 0x2e5f8a].map((c) => mk((P) => {
   for (const x of [-0.75, 0.75]) for (const z of [-0.4, 0.4]) P.cyl(x, 0, z, 0.08, 0.08, 0.15, 8, 0x222222, M.plain);
   P.box(-0.95, 0.95, 0.85, 0.9, -0.6, -0.55, new THREE.Color(c).multiplyScalar(0.7).getHex(), M.metal);
 }));
+/** barrels are never loose singles: 3-4 drums grouped on a pallet (0 mixed, 1 farm red/orange, 2 olive military, 3 three + a jerry can) */
+const barrelPallet = [0, 1, 2, 3, 4, 5].map((v) => mk((P) => {
+  const pc = 0x9c7a4c, fr = new THREE.Color(pc).multiplyScalar(0.8).getHex();
+  for (const z of [-0.5, 0, 0.5]) P.box(-0.62, 0.62, 0, 0.09, z - 0.05, z + 0.05, fr, M.planks);
+  for (let i = 0; i < 7; i++) { const x = -0.57 + i * 0.19; P.box(x - 0.06, x + 0.06, 0.09, 0.13, -0.6, 0.6, pc, M.planks); }
+  const cols = v === 2 ? [0x5d6648, 0x56603f, 0x5d6648, 0x4f5a3a] : v === 1 ? [0xb03a2e, 0xd4892a, 0xb03a2e, 0x3f7a4a] : [0xb03a2e, 0x2e6fa8, 0x3f7a4a, 0xd4892a];
+  const spots: [number, number][] = [[-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3], [0.3, 0.3]];
+  spots.forEach(([x, z], i) => {
+    if (v === 3 && i === 3) { P.box(x - 0.16, x + 0.16, 0.13, 0.58, z - 0.1, z + 0.1, 0x5d6648, M.metal); return; }
+    if ((v === 4 && i >= 2) || (v === 5 && i === 0)) return; // gaps: 2 or 3 drums
+
+    const c = cols[(i + v) % 4];
+    P.cyl(x, 0.13, z, 0.28, 0.28, 0.88, 12, c, M.metal);
+    for (const y of [0.35, 0.78]) P.cyl(x, 0.13 + y - 0.025, z, 0.295, 0.295, 0.05, 12, new THREE.Color(c).multiplyScalar(0.7).getHex(), M.metal);
+    P.cyl(x + 0.1, 1.01, z + 0.05, 0.04, 0.04, 0.03, 6, 0x555555, M.metal);
+  });
+  if (v === 4) { P.hcyl(0.15, 0.29, 0.95, 0.28, 0.88, 12, 'x', 0x2e6fa8, M.metal); P.hcyl(0.15, 0.29, 0.95, 0.295, 0.05, 12, 'x', 0x1f4a70, M.metal); } // one tipped over beside the pallet
+  if (v === 5) { const t = new THREE.TorusGeometry(0.3, 0.11, 6, 12); t.rotateX(Math.PI / 2); t.translate(-0.3, 0.24, -0.3); P.add(t, null, 0x1e1f21, M.plain); t.dispose(); } // tyre on the free corner
+}));
 const tyreGeo = mk((P) => { for (let k = 0; k < 3; k++) { const g = new THREE.TorusGeometry(0.32, 0.12, 6, 14); g.rotateX(Math.PI / 2); g.translate(k === 2 ? 0.1 : 0, 0.12 + k * 0.24, 0); P.add(g, null, 0x2a2a2c, M.plain); g.dispose(); } });
 const coneGeo = mk((P) => { P.box(-0.2, 0.2, 0, 0.04, -0.2, 0.2, 0xd8642a, M.plain); P.cyl(0, 0.04, 0, 0.03, 0.15, 0.5, 10, 0xe2702e, M.plain); P.cyl(0, 0.25, 0, 0.09, 0.1, 0.08, 10, 0xf2f0ea, M.paint); });
 const benchGeo = mk((P) => {
@@ -119,6 +151,7 @@ const netGeo = mk((P) => { const g = new THREE.SphereGeometry(0.6, 8, 4, 0, Math
 // ------------------------------------------------------------------ helpers
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1);
 function put(stat: ChunkedParts, geo: THREE.BufferGeometry, x: number, z: number, rot: number, y?: number, sc = 1, tilt = 0) {
+  if (y === undefined && decorBlocked(x, z, 0.3 * sc)) return; // ground decor never inside a footprint / door lane / helipad
   const g = y ?? heightAt(x, z) - 0.02;
   _q.setFromAxisAngle(_up, rot);
   if (tilt) _q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), tilt));
@@ -135,22 +168,22 @@ function cluster(stat: ChunkedParts, kit: Kit, x: number, z: number, rot: number
   if (kit === 'town') {
     if (r < 0.35) { put(stat, binGeo, x, z, rot); }
     else if (r < 0.65) put(stat, planterGeo, x, z, rot);
-    else { put(stat, crateGeo[0], x, z, rot + 0.3); const [a, b] = along(0.75); put(stat, barrelGeo[Math.floor(h1(seed * 3) * 5)], a, b, 0); }
+    else { put(stat, crateGeo[0], x, z, rot + 0.3); const [a, b] = along(1.05); put(stat, barrelPallet[Math.floor(h1(seed * 3) * 4)], a, b, rot); }
     return;
   }
   if (kit === 'military') {
-    if (r < 0.4) { for (let i = 0; i < 3; i++) { const [a, b] = along(i * 0.62 - 0.6); put(stat, barrelGeo[4], a, b, i); } }
+    if (r < 0.4) { put(stat, barrelPallet[2], x, z, rot); }
     else if (r < 0.7) { put(stat, crateGeo[1], x, z, rot); const [a, b] = along(0.95); put(stat, crateGeo[0], a, b, rot + 0.2); put(stat, crateGeo[0], x, z, rot + 0.1, heightAt(x, z) + 0.88); }
     else { put(stat, palletGeo[1], x, z, rot); }
     return;
   }
   if (kit === 'farm') {
     if (r < 0.5) { put(stat, palletGeo[0], x, z, rot); put(stat, crateGeo[0], x, z, rot + 0.2, heightAt(x, z) + 0.12); }
-    else { const [a, b] = along(0.7); put(stat, barrelGeo[0], x, z, 0); put(stat, barrelGeo[3], a, b, 1); }
+    else { put(stat, barrelPallet[1], x, z, rot); }
     return;
   }
   // yard / dock
-  if (r < 0.22) { for (let i = 0; i < 3; i++) { const [a, b] = along(i * 0.62 - 0.6); put(stat, barrelGeo[Math.floor(h1(seed + i) * 4)], a, b, i * 1.7); } if (h1(seed * 5) > 0.5) put(stat, barrelGeo[1], x - tz * 0.6, z + tx * 0.6, 0.5); }
+  if (r < 0.22) { put(stat, barrelPallet[[0, 3, 4, 5][Math.floor(h1(seed * 5) * 4)]], x, z, rot + (h1(seed * 9) - 0.5) * 0.5); }
   else if (r < 0.44) { const n = 1 + Math.floor(h1(seed * 7) * 3); for (let k = 0; k < n; k++) put(stat, palletGeo[k === n - 1 ? Math.floor(h1(seed * 2) * 3) : 0], x, z, rot + (h1(seed + k) - 0.5) * 0.2, heightAt(x, z) + k * 0.135); }
   else if (r < 0.6) { put(stat, crateGeo[1], x, z, rot); const [a, b] = along(1.0); put(stat, crateGeo[0], a, b, rot + 0.4); }
   else if (r < 0.72 && kit === 'yard') put(stat, dumpsterGeo[Math.floor(h1(seed * 3) * 2)], x, z, rot);
@@ -181,6 +214,7 @@ function wallScatter(stat: ChunkedParts) {
       const sideBuf = 0.62;
       if (heightAt(x, z) < 0.45 || isWater(x, z) || onBridge(x, z) || distToRoad(x, z) < 1.2 || inDoorZone(x, z, 1.4)) continue;
       if (MAP.crates.some((c) => Math.hypot(c.pos.x - x, c.pos.z - z) < 2.4)) continue;
+      if (decorBlocked(x, z, 1.2)) continue;
       if (taken.some((q) => Math.hypot(q.x - x, q.z - z) < 1.9)) continue;
       if (colliderDist(x, z, self) < 2.2 + sideBuf) continue;
       if (MAP.buildings.some((o) => o.id !== b.id && Math.abs(x - o.x) < o.w / 2 + 2.8 && Math.abs(z - o.z) < o.d / 2 + 2.8)) continue;
@@ -251,10 +285,10 @@ function dockClutter(stat: ChunkedParts) {
       const rot = Math.atan2(p.dx, p.dz);
       const r = h1(seed * 5);
       const y = Math.max(deck, heightAt(x, z)) - 0.01;
-      if (p.kind === 'wood') { put(stat, r < 0.4 ? ropeGeo : r < 0.7 ? crateGeo[0] : barrelGeo[Math.floor(r * 10) % 5], x, z, rot, y, 0.9); }
+      if (p.kind === 'wood') { put(stat, r < 0.4 ? ropeGeo : r < 0.7 ? crateGeo[0] : barrelPallet[3], x, z, rot, y, r < 0.7 ? 0.9 : 0.8); }
       else {
         if (r < 0.3) { put(stat, palletGeo[2], x, z, rot, y); }
-        else if (r < 0.55) { for (let i = 0; i < 3; i++) put(stat, barrelGeo[i % 4], x + p.dx * (i - 1) * 0.62, z + p.dz * (i - 1) * 0.62, i, y); }
+        else if (r < 0.55) { put(stat, barrelPallet[0], x, z, rot, y); }
         else if (r < 0.8) put(stat, netGeo, x, z, rot, y);
         else { put(stat, crateGeo[1], x, z, rot, y); put(stat, ropeGeo, x + p.dx * 1.1, z + p.dz * 1.1, 0, y); }
       }
@@ -281,6 +315,7 @@ function pipeRack(stat: ChunkedParts, pts: Pt[], y: number, nPipes = 3) {
       const g = heightAt(px, pz);
       for (const sd of [-1, 1]) {
         const lx = px + nx * sd * 0.75, lz = pz + nz * sd * 0.75;
+        if (decorBlocked(lx, lz, 0.2)) continue; // never put a rack leg through a solid prop
         P.box(lx - 0.09, lx + 0.09, g - 0.2, y, lz - 0.09, lz + 0.09, STEEL, M.metal);
         P.box(lx - 0.2, lx + 0.2, g - 0.05, g + 0.12, lz - 0.2, lz + 0.2, CONC, M.concrete);
       }
@@ -338,7 +373,8 @@ function floodMast(P: Parts, x: number, z: number, h: number, face: number) {
 function military(stat: ChunkedParts) {
   const P = stat.at(92, -100);
   // parked vehicles, nose to the north wall (inside), clear of the barracks lane
-  const parks: [number, number, 'truck' | 'jeep'][] = [[78.5, -107.6, 'truck'], [82.0, -107.6, 'truck'], [97.5, -108.6, 'jeep'], [112.5, -107.6, 'truck']];
+  // (decor trucks/jeep removed: static vehicles are now SOLID kit props placed in map.ts)
+  const parks: [number, number, 'truck' | 'jeep'][] = [];
   for (const [x, z, k] of parks) {
     const self = () => false;
     void self;
@@ -489,42 +525,42 @@ function farm(stat: ChunkedParts) {
       }
     });
   }
-  // tractor parked in the farmyard + water trough
-  {
-    const x = 100.5, z = 7.5, g = heightAt(x, z);
-    const P = stat.at(x, z);
-    const Q = new Parts();
-    for (const s of [-0.9, 0.9]) { const t = new THREE.CylinderGeometry(0.75, 0.75, 0.45, 14); t.rotateZ(Math.PI / 2); t.translate(s, 0.75, -0.8); Q.add(t, null, 0x232425, M.plain); t.dispose(); const f = new THREE.CylinderGeometry(0.42, 0.42, 0.3, 12); f.rotateZ(Math.PI / 2); f.translate(s * 0.75, 0.42, 1.2); Q.add(f, null, 0x232425, M.plain); f.dispose(); }
-    Q.box(-0.5, 0.5, 0.6, 1.3, -0.6, 1.8, 0xb8352c, M.paint);
-    Q.box(-0.65, 0.65, 1.0, 2.3, -1.3, -0.2, 0xb8352c, M.paint);
-    Q.box(-0.6, 0.6, 1.6, 2.2, -1.25, -0.25, 0x34505e, M.glass);
-    Q.box(-0.7, 0.7, 2.3, 2.4, -1.4, -0.1, 0xf2f0ea, M.paint);
-    Q.cyl(0.25, 1.3, 1.3, 0.06, 0.06, 0.8, 6, 0x333333, M.metal);
-    const qg = Q.merge()!; _q.setFromAxisAngle(_up, 2.2); _m.compose(_p.set(x, g - 0.02, z), _q, _s.set(1, 1, 1)); P.add(qg, _m, -1 as any, 0); qg.dispose();
-  }
+  // (decor tractor removed: tractors are now SOLID kit props placed in map.ts)
 }
 
 // ------------------------------------------------------------------ open-pad scatter (POI density)
 // low, cosmetic items on the open concrete / yard areas of the hard POIs; each keeps >= 2.8 m from
 // every collider and other clutter, so no lane narrows and doors / roads / crates stay clear.
+function fieldMask(x: number, z: number): number {
+  try { return splatAt('C', x, z, 0); } catch { return 0; }
+}
 function padScatter(stat: ChunkedParts) {
-  const ids: [string, number][] = [['harbor', 34], ['industrial', 30], ['military', 30], ['farmland', 16], ['quarry', 8]];
-  for (const [id, want] of ids) {
+  // hard POIs: fewer items, each tucked against a wall / container / vehicle (0.3-0.9 m gap), free rotation;
+  // soft POIs keep the open scatter. Nothing within 10 m of the military flagpole (authored cluster there).
+  const ids: [string, number, boolean][] = [['harbor', 12, true], ['industrial', 10, true], ['military', 9, true], ['farmland', 16, false], ['quarry', 8, false]];
+  for (const [id, want, hug] of ids) {
     const r = MAP.regions.find((g) => g.id === id)!;
     const kit = kitFor(id);
     let placed = 0;
-    for (let k = 0; k < want * 25 && placed < want; k++) {
+    for (let k = 0; k < want * 60 && placed < want; k++) {
       const seed = k * 17.13 + id.length * 101;
       const a = h1(seed) * Math.PI * 2, d = Math.sqrt(h1(seed * 1.7)) * r.radius * 0.95;
       const x = r.center.x + Math.cos(a) * d, z = r.center.z + Math.sin(a) * d;
       if (id === 'quarry' && Math.hypot(x - 98, z - 92) < 21) continue;
-      if (!canPlace(x, z, 1.0, 2.8)) continue;
-      let sd = seed; // open pads: mostly barrels / pallet stacks / crate pairs (few tyres)
+      if (id === 'farmland' && fieldMask(x, z) > 0.3) continue; // keep decor out of crop rows
+      if (id === 'military' && Math.hypot(x - 84.5, z + 79.5) < 10) continue;
+      if (hug) {
+        const cd = colliderDist(x, z, () => false);
+        if (cd < 1.0 || cd > 1.6 || !canPlace(x, z, 0.8, 0.15)) continue;
+      } else if (!canPlace(x, z, 1.0, 2.8)) continue;
+      let sd = seed;
       if (kit !== 'town' && kit !== 'farm') while (h1(sd) > 0.6 && !(h1(sd) > 0.85 && placed % 4 === 0)) sd += 0.37;
-      cluster(stat, kit, x, z, Math.round(h1(seed * 3.3) * 4) * (Math.PI / 2) + (h1(seed * 5.1) - 0.5) * 0.4, sd);
+      cluster(stat, kit, x, z, hug ? h1(seed * 3.3) * Math.PI * 2 : Math.round(h1(seed * 3.3) * 4) * (Math.PI / 2) + (h1(seed * 5.1) - 0.5) * 0.4, sd);
       take(x, z, 1.3); placed++;
     }
   }
+  // military: one authored supply cluster by the flagpole (pallet of olive drums + stacked crates)
+  { const x = 87.2, z = -76.6; if (canPlace(x, z, 1.0, 0.3)) { put(stat, barrelPallet[2], x, z, 0.15); put(stat, crateGeo[1], x + 1.25, z + 0.1, 0.1); put(stat, crateGeo[0], x + 1.25, z + 0.1, 0.35, heightAt(x + 1.25, z + 0.1) + 0.88); take(x, z, 1.8); } }
 }
 
 export function buildClutter(stat: ChunkedParts) {

@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Mini Royale — Prop kit gallery</title>
+<link rel="icon" href="data:," />
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #c9d6dc; }
+  #hud { position: fixed; left: 10px; bottom: 10px; font: 12px/1.4 ui-monospace, monospace; color: #f3ead6; background: rgba(10,16,24,.6); padding: 5px 8px; border-radius: 6px; pointer-events: none; white-space: pre; }
+</style>
+</head>
+<body>
+<div id="hud">loading…</div>
+<script type="module">
+// Prop-kit gallery: every PropKind (with variants) in category rows, each on its exact collider
+// footprint (wireframe: red = blocks LOS, yellow = movement only). Params:
+//   &q=low|medium|high   &cam=gameplay|close|top   &row=0..3 (focus a row)   &kind=<PropKind> (close-up of one kind)
+//   &wire=0 hide wireframes   &yaw=deg   &x=&z= focus override   &h= camera height
+import * as THREE from 'three';
+import { createRenderContext } from '/src/render/core.ts';
+import { makeUber, shared } from '/src/render/world/uber.ts';
+import { Parts, M, groundAO } from '/src/render/world/geom.ts';
+import { PROP_SPECS } from '/src/shared/props.ts';
+import { preloadKit, kitModel } from '/src/render/world/kit/index.ts';
+
+const qs = new URLSearchParams(location.search);
+const ctx = createRenderContext(document.body, qs.get('q') || 'high');
+const { scene, camera, renderer } = ctx;
+shared.a2c = ctx.quality !== 'low';
+scene.background = new THREE.Color(0xbfd0d8);
+scene.fog = new THREE.Fog(0xbfd0d8, 120, 260);
+const hemi = new THREE.HemisphereLight(0xdfe9ff, 0x7a6a50, 1.25); scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff0d8, 2.6);
+sun.position.set(-40, 60, 25); sun.castShadow = ctx.quality !== 'low';
+sun.shadow.mapSize.set(2048, 2048); const sc = sun.shadow.camera; sc.left = -70; sc.right = 70; sc.top = 70; sc.bottom = -70; sc.far = 220; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
+scene.add(sun); scene.add(sun.target);
+
+const ROWS = [
+  ['urban', [['car', [0, 1, 2, 3, 4, 6]], ['pickup', [0, 1, 2, 3]], ['van', [0, 1, 2]], ['dumpster', [0, 1]], ['barrier', [0, 1, 2]], ['planter', [0, 1]], ['bin', [0, 1, 2]], ['elecbox', [0, 1]], ['gardenwall', [0, 1]]]],
+  ['military', [['mil_truck', [0, 1]], ['jeep', [0, 1]], ['tent', [0, 1]], ['guardpost', [0, 1]], ['camo_net', [0, 1]], ['ammo_stack', [0, 1]], ['fuel_drums', [0, 1]]]],
+  ['industrial / harbour', [['forklift', [0, 1]], ['delivery_truck', [0, 1]], ['pallet_stack', [0, 1, 2]], ['rack', [0, 1]], ['shed_small', [0, 1, 2]], ['generator', [0, 1, 2]], ['boat_beached', [0, 1]], ['cargo_net', [0, 1]]]],
+  ['fields / woods', [['tractor', [0, 1, 2]], ['log', [0, 1]], ['stump', [0, 1]], ['rock_cluster', [0, 1, 2]], ['woodpile', [0, 1]], ['campfire_site', [0]]]],
+];
+const onlyKind = qs.get('kind');
+await preloadKit();
+const mat = makeUber({ occlude: false });
+const detail = ctx.quality !== 'low';
+const P = new Parts();
+const wire = new THREE.Group(); scene.add(wire);
+const red = new THREE.LineBasicMaterial({ color: 0xff2a2a, depthTest: false, transparent: true, opacity: 0.85 });
+const yel = new THREE.LineBasicMaterial({ color: 0xffe040, depthTest: false, transparent: true, opacity: 0.85 });
+const spots = {}; const rowZ = [];
+let id = 1, tris0 = 0;
+ROWS.forEach(([name, kinds], ri) => {
+  const z = ri * 11 - 16; rowZ.push(z);
+  let x = -40;
+  for (const [kind, vars] of kinds) {
+    if (onlyKind && kind !== onlyKind) continue;
+    const sp = PROP_SPECS[kind];
+    const x0 = x;
+    for (const v of vars) {
+      const g = kitModel(kind, v, id++, detail);
+      const m = new THREE.Matrix4().makeTranslation(x + sp.w / 2, -0.05, z);
+      const added = P.add(g, m, -1, 0); groundAO([added], 0, Math.min(1.4, sp.h * 0.6), 0.34);
+      if (qs.get('wire') !== '0') {
+        const e = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(sp.w, sp.h, sp.d)), sp.los ? red : yel);
+        e.position.set(x + sp.w / 2, sp.h / 2, z); e.renderOrder = 99; wire.add(e);
+      }
+      x += sp.w + 1.2;
+    }
+    spots[kind] = { x: (x0 + x - 1.2) / 2, z, w: x - x0 };
+    x += 1.4;
+  }
+});
+// ground: warm asphalt/concrete pads per row on grass
+const ground = new Parts();
+ground.box(-200, 200, -0.3, 0, -200, 200, 0x6f8a46, M.plain);
+rowZ.forEach((z, i) => ground.box(-42, 62, -0.3, 0.01, z - 3.2, z + 3.2, [0x5a5b5e, 0x8e8b84, 0x9a978f, 0x8a7a5a][i], [M.asphalt, M.concrete, M.concrete, M.plain][i]));
+const gm = new THREE.Mesh(ground.merge(), mat); gm.receiveShadow = true; scene.add(gm);
+const kitGeo = P.merge();
+const km = new THREE.Mesh(kitGeo, mat); km.castShadow = true; km.receiveShadow = true; scene.add(km);
+tris0 = kitGeo.attributes.position.count / 3;
+
+// camera
+const cam = qs.get('cam') || 'gameplay';
+const yaw = (+(qs.get('yaw') || 0)) * Math.PI / 180;
+let fx = 10, fz = 0, h = 62, pitch = 50;
+if (qs.has('row')) { fz = rowZ[+qs.get('row')]; h = 26; }
+if (onlyKind && spots[onlyKind]) { fx = spots[onlyKind].x; fz = spots[onlyKind].z; h = Math.max(7, spots[onlyKind].w * 0.55); }
+if (cam === 'close') { h *= 0.55; pitch = 35; }
+if (cam === 'top') { pitch = 80; }
+if (qs.has('x')) fx = +qs.get('x'); if (qs.has('z')) fz = +qs.get('z'); if (qs.has('h')) h = +qs.get('h');
+if (qs.has('pitch')) pitch = +qs.get('pitch');
+const back = h / Math.tan(pitch * Math.PI / 180);
+const focus = new THREE.Vector3(fx, 0, fz);
+camera.position.set(fx + Math.sin(yaw) * back, h, fz + Math.cos(yaw) * back);
+camera.lookAt(focus);
+sun.target.position.copy(focus); sun.position.copy(focus).add(new THREE.Vector3(-40, 60, 25));
+
+const info = renderer.info; info.autoReset = false;
+let frames = 0;
+const hud = document.getElementById('hud');
+ctx.onFrame(() => {
+  if (frames === 3) {
+    const r = info.render;
+    console.log(`renderer.info view=kit q=${ctx.quality}: calls=${r.calls} triangles=${r.triangles} kitTris=${tris0}`);
+    hud.textContent = `prop kit · q=${ctx.quality} · draw calls ${r.calls} · tris ${(r.triangles / 1000).toFixed(0)}k (kit ${(tris0 / 1000).toFixed(0)}k)\n` + ROWS.map(([n]) => n).join(' | ');
+    window.__ready = true;
+  }
+  info.reset(); frames++;
+});
+</script>
+</body>
+</html>

@@ -76,7 +76,7 @@ export function buildSky(ctx: RenderContext, parent: THREE.Object3D): SkyRig {
   envScene.add(envDome, ground);
   const rt = pm.fromScene(envScene, 0.02);
   scene.environment = rt.texture;
-  (scene as any).environmentIntensity = 0.4;
+  (scene as any).environmentIntensity = 0.5;
   pm.dispose();
 
   const sun = new THREE.DirectionalLight(SKY.sun, 3.5);
@@ -89,11 +89,11 @@ export function buildSky(ctx: RenderContext, parent: THREE.Object3D): SkyRig {
     const c = sun.shadow.camera;
     c.left = -ext; c.right = ext; c.top = ext; c.bottom = -ext; c.near = 1; c.far = 420;
     sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.035;
-    (sun.shadow as any).radius = quality === 'high' ? 4.5 : 3; // softer penumbra (PCF radius)
-    (sun.shadow as any).intensity = 0.86; // a touch of bounce light inside shadows
+    (sun.shadow as any).radius = quality === 'high' ? 7 : 4; // softer penumbra (PCF radius)
+    (sun.shadow as any).intensity = 0.7; // shadowed lanes stay mid-value // a touch of bounce light inside shadows
   }
   parent.add(sun, sun.target);
-  const hemi = new THREE.HemisphereLight(0xb4d0f4, 0x7a6243, 0.95);
+  const hemi = new THREE.HemisphereLight(0xb0cdf4, 0xa07c55, 1.25) /* warmer ground bounce */;
   parent.add(hemi);
 
   const fog = new THREE.Fog(SKY.haze.getHex(), 140, 900);

@@ -49,8 +49,8 @@ export function buildCrates(parent: THREE.Object3D, mat: THREE.Material, shadows
   g2.strokeStyle = 'rgba(255,214,120,0.75)'; g2.lineWidth = 3.5; g2.beginPath(); g2.arc(64, 64, 40, 0, Math.PI * 2); g2.stroke();
   g2.strokeStyle = 'rgba(255,230,170,0.3)'; g2.lineWidth = 9; g2.beginPath(); g2.arc(64, 64, 40, 0, Math.PI * 2); g2.stroke();
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
-  const glowMat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xffffff, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -4 });
-  const glowG = new THREE.PlaneGeometry(3.2, 3.2); glowG.rotateX(-Math.PI / 2);
+  const glowMat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xffffff, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+  const glowG = new THREE.PlaneGeometry(3.2, 3.2); glowG.rotateX(-Math.PI / 2); glowG.translate(0, 0.035, 0); // small lift instead of a big depth offset (no bleed through door thresholds)
 
   const n = MAP.crates.length;
   const bIm = new THREE.InstancedMesh(baseG, mat, n), lIm = new THREE.InstancedMesh(lidG, mat, n), gIm = new THREE.InstancedMesh(glowG, glowMat, n);

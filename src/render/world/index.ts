@@ -11,11 +11,12 @@ import { buildProps, buildRocks, buildBoats } from './props';
 import { buildVegetation } from './vegetation';
 import { buildCrates } from './crates';
 import { setupPost } from './post';
-import { buildBlobShadows } from './blobs';
+import { buildBlobShadows, buildContactAO } from './blobs';
 import { buildIslets } from './islets';
 import { buildDecor } from './decor';
 import { buildClutter } from './clutter';
 import { buildScenery } from './scenery';
+import { buildKit, preloadKit } from './kit';
 
 const tick = () => new Promise<void>((r) => setTimeout(r, 0));
 const PROF = typeof location !== 'undefined' && location.search.includes('prof');
@@ -35,10 +36,12 @@ export async function createWorld(ctx: RenderContext): Promise<WorldView> {
   buildRoads(root, q);
   buildWater(root, q); lap('roads+water');
   await tick();
+  await preloadKit(); // KayKit car models (prop kit)
   const mat = makeUber();
   const stat = new ChunkedParts(48);
-  const fades = buildBuildings(stat, () => makeUber(), root, shadows);
+  const fades = buildBuildings(stat, () => makeUber(), root, shadows, q);
   buildProps(stat);
+  buildKit(stat, root, mat, q, shadows); lap('kit');
   lap('buildings+props'); buildClutter(stat); lap('clutter');
   buildScenery(stat, q); lap('scenery');
   stat.build(mat, root, shadows, 'static'); lap('merge');
@@ -49,7 +52,7 @@ export async function createWorld(ctx: RenderContext): Promise<WorldView> {
   buildDecor(root, mat, q, shadows);
   const boats = buildBoats(root, mat, shadows);
   const crates = buildCrates(root, mat, shadows);
-  if (q === 'low') buildBlobShadows(root, ctx.sunDir);
+  if (q === 'low') buildBlobShadows(root, ctx.sunDir); else buildContactAO(root);
   if (q === 'high') setupPost(ctx);
   lap('rest'); try { await (ctx.renderer as any).compileAsync?.(scene, camera); } catch { /* optional */ } lap('compile');
 
