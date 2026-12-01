@@ -2,6 +2,7 @@
 import type { ArenaLink } from '../render/contracts';
 import type { FighterState, GameEvent, LootItem, MatchSnapshot, WeaponKind } from '../shared/types';
 import { BALANCE } from '../shared/balance';
+import { MAP } from '../shared/map';
 import { h, frag, setText, setStyle, toggle, fmtTime } from './dom';
 import { ICON, weaponSvg } from './icons';
 import { Feed, fighterById } from './feed';
@@ -182,7 +183,15 @@ export class HUD {
     toggle(n.medBtn, 'is-using', me?.healKind === 'medkit'); toggle(n.shdBtn, 'is-using', me?.healKind === 'shield');
 
     // contextual prompt: the weapon `interact` would take (sim's swapCandidate), swap needs a second press
-    const cand = me && me.alive && !ai ? weaponCandidate(me, snap.loot) : null;
+    // loot chests take priority in the sim's interact (same 2.0 m reach as src/sim/config crateRadius)
+    let crateNear = false;
+    if (me && me.alive && !ai) {
+      for (const c of MAP.crates) {
+        if (snap.openedCrates.includes(c.id)) continue;
+        if (Math.hypot(c.pos.x - me.pos.x, c.pos.z - me.pos.z) <= 2.0) { crateNear = true; break; }
+      }
+    }
+    const cand = me && me.alive && !ai && !crateNear ? weaponCandidate(me, snap.loot) : null;
     const full = !!me && me.weapons.every((x) => !!x);
     this.cand = cand ? cand.id : -1;
     this.swapMode = cand ? (full ? 'swap' : 'pick') : null;
@@ -204,6 +213,11 @@ export class HUD {
         const act = mode === 'pick' ? `${ICON.hand}<span>Pick up</span>` : mode === 'swap' ? `${ICON.swap}<span>Swap</span>` : `${ICON.check}<span>Confirm</span>`;
         prompt = `<span class="mr-prompt-txt">${prompt}</span><span class="mr-prompt-act">${act}</span>`;
       }
+    }
+    if (crateNear) {
+      const key = this.touch ? '' : `<kbd>${keyName}</kbd>`;
+      prompt = `${key}<span class="mr-prompt-verb">Open</span><span class="mr-prompt-item">Loot chest</span>`;
+      if (this.touch) prompt = `<span class="mr-prompt-txt">${prompt}</span><span class="mr-prompt-act">${ICON.hand}<span>Open</span></span>`;
     }
     const pk = prompt ? `${mode}|${prompt}` : '';
     if (n.prompt.dataset.k !== pk) {
