@@ -1,0 +1,18 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Arena link smoke test</title></head>
+<body style="font:14px monospace;background:#111;color:#ddd">
+<pre id="o">booting…</pre>
+<script type="module">
+import { createLocalArena } from '/src/net/local.ts';
+const mode = new URLSearchParams(location.search).get('mode') || 'worker';
+const a = createLocalArena({ mode, seed: 42 });
+const r = { mode: a.mode, ticks: 0, events: 0, phases: [], localIds: new Set(), maxGapMs: 0, frameMaxMs: 0 };
+let last = performance.now();
+a.onEvents((ev, s) => { r.ticks++; r.events += ev.length; const n = performance.now(); r.maxGapMs = Math.max(r.maxGapMs, n - last); last = n;
+  for (const e of ev) if (e.t === 'phase') r.phases.push(e.phase); r.localIds.add(a.localFighterId); });
+a.join({ name: 'Smoke', cosmetics: { character: 'hopper', tint: 0, backpack: 0 }, personality: 'balanced', control: 'ai' });
+let lf = performance.now();
+(function frame() { const n = performance.now(); r.frameMaxMs = Math.max(r.frameMaxMs, n - lf); lf = n; requestAnimationFrame(frame); })();
+setInterval(() => { const s = a.latest(); window.__result = { ...r, localIds: [...r.localIds], mode: a.mode, phase: s.phase, matchNumber: s.matchNumber, alive: s.aliveCount, fighters: s.fighters.length, loot: s.loot.length, me: a.localFighterId, offline: a.offline, time: s.time.toFixed(1) };
+  document.getElementById('o').textContent = JSON.stringify(window.__result, null, 1); }, 500);
+</script></body></html>

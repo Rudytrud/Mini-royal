@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Mini Royale — Island preview</title>
+<link rel="icon" href="data:," />
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1a26; }
+  #hud { position: fixed; left: 10px; bottom: 10px; font: 12px/1.4 ui-monospace, monospace; color: #f3ead6; background: rgba(10,16,24,.55); padding: 5px 8px; border-radius: 6px; pointer-events: none; }
+  #load { position: fixed; inset: 0; display: grid; place-items: center; color: #f3ead6; font: 600 14px system-ui; letter-spacing: .1em; }
+</style>
+</head>
+<body>
+<div id="load">BUILDING ISLAND…</div>
+<div id="hud"></div>
+<script type="module">
+import * as THREE from 'three';
+import { createRenderContext } from '/src/render/core.ts';
+import { createWorld } from '/src/render/world/index.ts';
+import { MAP, surfaceY } from '/src/shared/map.ts';
+
+const qs = new URLSearchParams(location.search);
+const ctx = createRenderContext(document.body);
+const view = qs.get('view') || (qs.get('fade') ? 'fade' : 'overview');
+const fadeId = qs.has('fade') ? +qs.get('fade') : -1;
+const pitch = (+(qs.get('pitch') || 50)) * Math.PI / 180;
+const height = +(qs.get('h') || 30);
+const yawDeg = +(qs.get('yaw') || 0);
+
+const focus = new THREE.Vector3();
+let camPos = new THREE.Vector3();
+function aim(tx, tz, h, p, yaw = 0) {
+  focus.set(tx, surfaceY(tx, tz), tz);
+  const back = h / Math.tan(p), a = yaw * Math.PI / 180;
+  camPos.set(tx + Math.sin(a) * back, focus.y + h, tz + Math.cos(a) * back);
+}
+if (view === 'overview') { aim(0, 28, +(qs.get("h") || 250), (+(qs.get("pitch") || 33)) * Math.PI / 180, yawDeg); }
+else if (fadeId >= 0 && view === 'fade') { const b = MAP.buildings[fadeId]; aim(b.x, b.z, height, pitch, yawDeg); }
+else {
+  const r = MAP.regions.find((r) => r.id === view);
+  let tx = r ? r.center.x : 0, tz = r ? r.center.z : 0;
+  if (qs.has('x')) tx = +qs.get('x'); if (qs.has('z')) tz = +qs.get('z');
+  aim(tx, tz, height, pitch, yawDeg);
+}
+ctx.camera.position.copy(camPos);
+ctx.camera.lookAt(focus);
+
+const t0 = performance.now();
+const world = await createWorld(ctx);
+if (fadeId >= 0) world.setRoofFade(fadeId);
+if (qs.has('open')) for (const c of MAP.crates) if (c.id % 2 === 0) world.setCrateOpen(c.id, true);
+document.getElementById('load').remove();
+console.log('world built in', Math.round(performance.now() - t0), 'ms, quality', ctx.quality);
+
+const info = ctx.renderer.info;
+info.autoReset = false;
+let frames = 0;
+const hud = document.getElementById('hud');
+ctx.onFrame((dt) => {
+  if (frames > 0) {
+    const r = info.render;
+    if (frames === 3) console.log(`renderer.info view=${view} q=${ctx.quality}: calls=${r.calls} triangles=${r.triangles} geometries=${info.memory.geometries} textures=${info.memory.textures} programs=${info.programs?.length}`);
+    if (frames % 10 === 3) hud.textContent = `${view} · q=${ctx.quality} · draw calls ${r.calls} · tris ${(r.triangles / 1000).toFixed(0)}k`;
+  }
+  info.reset();
+  frames++;
+  world.update(dt, focus);
+  if (frames === 4) window.__ready = true;
+});
+window.__world = world; window.__ctx = ctx;
+// &colliders=1 : draw every simulation collider (red = blocks LOS, yellow = low/LOS-free) to check visuals line up
+if (qs.has('colliders')) {
+  const g = new THREE.Group(); ctx.scene.add(g);
+  const mk = (c) => new THREE.LineBasicMaterial({ color: c, depthTest: false, transparent: true, opacity: 0.9 });
+  const red = mk(0xff2a2a), yel = mk(0xffe040);
+  for (const a of MAP.aabbs) {
+    const y = surfaceY((a.minX + a.maxX) / 2, (a.minZ + a.maxZ) / 2);
+    const e = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(a.maxX - a.minX, a.h, a.maxZ - a.minZ)), a.los && a.h >= 1 ? red : yel);
+    e.position.set((a.minX + a.maxX) / 2, y + a.h / 2, (a.minZ + a.maxZ) / 2); e.renderOrder = 99; g.add(e);
+  }
+  for (const c of MAP.circles) {
+    const e = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.CylinderGeometry(c.r, c.r, Math.min(c.h, 3), 16, 1)), c.los && c.h >= 1 ? red : yel);
+    e.position.set(c.x, surfaceY(c.x, c.z) + Math.min(c.h, 3) / 2, c.z); e.renderOrder = 99; g.add(e);
+  }
+}
+</script>
+</body>
+</html>
