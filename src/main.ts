@@ -40,12 +40,34 @@ export async function boot(mode: 'game' | 'broadcast') {
 
   // ---- per-tick events from the arena
   const pendingEvents: GameEvent[] = [];
-  link.onEvents((ev) => { if (ev.length) pendingEvents.push(...ev); });
-
-  // ---- interpolation clock: snapshots arrive at 20 Hz; render between previous and latest
-  let lastSnap: MatchSnapshot = link.latest();
-  let snapArrived = performance.now();
-  const tickMs = 1000 / 20;
+  // ---- snapshot buffer + steady render clock.
+  // Each arena message is one 20 Hz tick. On slow devices ticks can arrive late or in bursts, so we
+  // play them back at a steady pace ~2 ticks behind the newest one instead of timing off arrival.
+  const TICK = 1 / 20, DELAY = 2.2 * TICK;
+  const buf: { st: number; snap: MatchSnapshot }[] = [];
+  let tickNo = 0, renderT = 0;
+  link.onEvents((ev, snap) => {
+    if (ev.length) pendingEvents.push(...ev);
+    tickNo++;
+    buf.push({ st: tickNo * TICK, snap });
+    if (buf.length > 24) buf.shift();
+  });
+  function sampleSnapshots(dt: number): { prev: MatchSnapshot; next: MatchSnapshot; alpha: number } {
+    if (buf.length === 0) { const l = link.latest(); return { prev: l, next: l, alpha: 1 }; }
+    const newest = buf[buf.length - 1].st;
+    const target = newest - DELAY;
+    renderT += dt;
+    const err = target - renderT;
+    if (Math.abs(err) > 0.5) renderT = target; // big stall or tab was backgrounded: resync
+    else renderT += err * Math.min(1, dt * 3); // gentle catch-up / slow-down, no jumps
+    if (renderT <= buf[0].st) return { prev: buf[0].snap, next: buf[0].snap, alpha: 1 };
+    for (let i = buf.length - 1; i > 0; i--) {
+      const a = buf[i - 1], b = buf[i];
+      if (renderT >= a.st) return { prev: a.snap, next: b.snap, alpha: Math.min(1, (renderT - a.st) / (b.st - a.st)) };
+    }
+    const l = buf[buf.length - 1].snap;
+    return { prev: l, next: l, alpha: 1 };
+  }
 
   let followId: number | null = null; // spectator manual pick
   let uiScreen = mode === 'broadcast' ? 'broadcast' : 'menu';
@@ -56,10 +78,8 @@ export async function boot(mode: 'game' | 'broadcast') {
 
   ctx.onFrame((dt) => {
     const snap = link.latest();
-    if (snap !== lastSnap) { lastSnap = snap; snapArrived = performance.now(); }
-    const prev = link.previous();
-    const alpha = Math.min(1, (performance.now() - snapArrived) / tickMs);
-    actors.sync(prev, snap, alpha);
+    const smp = sampleSnapshots(dt);
+    actors.sync(smp.prev, smp.next, smp.alpha);
     if (pendingEvents.length) {
       actors.onEvents(pendingEvents, snap);
       director.events(pendingEvents);

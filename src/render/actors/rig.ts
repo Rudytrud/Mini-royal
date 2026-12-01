@@ -261,7 +261,7 @@ export class FighterRig {
     this.clock += dt;
     // yaw smoothing (shortest arc)
     let d = this.targetYaw - this.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
-    this.yaw += d * (1 - Math.exp(-dt * 16));
+    this.yaw += d * (1 - Math.exp(-dt * 10));
     this.root.rotation.y = this.yaw;
     if (this.fullName && this.clock >= this.fullUntil && this.deadT < 0) { this.fullName = null; this.setTarget(this.full, null); }
 

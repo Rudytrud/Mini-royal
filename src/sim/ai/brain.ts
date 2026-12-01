@@ -63,6 +63,7 @@ export class Brain {
   private target = -1;
   private aimCur = 0;
   private aimErr = 0;
+  private aimErrTarget = 0;
   private aimErrT = 0;
   private strafe = 1;
   private strafeT = 0;
@@ -658,8 +659,10 @@ export class Brain {
         this.aimErrT = this.rng.range(0.25, 0.55);
         const tMoving = tf ? Math.hypot(tf.vel.x, tf.vel.z) > 1 : false;
         const sMoving = Math.hypot(mx, mz) > 0.2;
-        this.aimErr = (this.rng.next() + this.rng.next() + this.rng.next() - 1.5) * 2 * AI.aimErrorBase * (tMoving ? 1.25 : 1) * (sMoving ? 1.15 : 1);
+        this.aimErrTarget = (this.rng.next() + this.rng.next() + this.rng.next() - 1.5) * 2 * AI.aimErrorBase * (tMoving ? 1.25 : 1) * (sMoving ? 1.15 : 1);
       }
+      // drift toward the new error instead of snapping (no visible twitch, same accuracy statistics)
+      this.aimErr += (this.aimErrTarget - this.aimErr) * (1 - Math.exp(-dt / 0.12));
       inp.aim = this.aimCur + this.aimErr;
       const wnow = me.weapons[me.activeSlot];
       if (canFire && wnow && inp.switchSlot < 0) {
