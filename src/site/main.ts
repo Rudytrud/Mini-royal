@@ -248,9 +248,9 @@ function setupParallax() {
     const r = media.getBoundingClientRect();
     const x = (e.clientX - r.left) / r.width - 0.5;
     const y = (e.clientY - r.top) / r.height - 0.5;
-    img.style.transform = `scale(1.06) translate(${x * -12}px, ${y * -8}px)`;
+    img.style.transform = `translate(${x * -8}px, ${y * -5}px)`;
   });
-  media.addEventListener('pointerleave', () => { img.style.transform = 'scale(1.04)'; });
+  media.addEventListener('pointerleave', () => { img.style.transform = ''; });
 }
 
 function setupContract() {

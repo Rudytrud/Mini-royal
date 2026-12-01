@@ -177,13 +177,14 @@ h1, h2, h3, .display {
 .hero {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(320px, 46%) 1fr;
+  grid-template-columns: minmax(300px, 42%) minmax(0, 1fr);
   align-items: center;
   min-height: calc(100svh - var(--nav));
   background: var(--cream);
   overflow: hidden;
 }
-.hero-copy { position: relative; z-index: 2; padding: 48px 28px 64px 6vw; }
+.hero-copy { position: relative; z-index: 2; padding: 48px 7vw 64px 6vw; max-width: 38rem; }
+.hero-copy .lede { max-width: 34ch; }
 .hero .kicker { margin-bottom: 18px; }
 .wordmark { font-size: clamp(5.2rem, 11vw, 9.4rem); }
 .tagline {
@@ -192,19 +193,27 @@ h1, h2, h3, .display {
   letter-spacing: .08em; font-size: clamp(1.15rem, 2vw, 1.55rem);
 }
 .hero-media {
-  position: relative; min-height: 520px; height: 100%;
-  display: flex; align-items: flex-end; justify-content: flex-end;
+  position: relative;
+  align-self: stretch;
+  min-height: 520px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
 }
+/* One continuous plate. Natural aspect — cover-cropping was slicing the
+   shoulder, and the old overflow plus an opaque gradient left a second strip. */
 .hero-media img {
-  width: 108%; max-width: none; height: 100%; min-height: 560px;
-  object-fit: cover; object-position: 22% 60%;
-  transform: scale(1.04);
-  will-change: transform;
-}
-.hero-media::after {
-  content: ""; position: absolute; inset: 0 auto 0 0; width: 18%;
-  background: linear-gradient(90deg, var(--cream), transparent);
-  pointer-events: none;
+  width: 116%;
+  max-width: none;
+  height: auto;
+  margin-left: -8%;
+  flex: none;
+  object-fit: contain;
+  object-position: center;
+  transform: none;
+  /* Fade only the cream margin at the plate's left edge, not the shoulder. */
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 7%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 7%);
 }
 
 /* ---------- feature strip ---------- */
@@ -533,9 +542,12 @@ h1, h2, h3, .display {
   .mode-tab.is-on { border-bottom-color: var(--lime); background: transparent; }
   .picks { grid-template-columns: repeat(3, 1fr); }
   .hero { grid-template-columns: 1fr; min-height: 0; }
-  .hero-media { min-height: 0; order: -1; }
-  .hero-media img { width: 100%; min-height: 0; height: 62vw; max-height: 460px; object-position: 30% 60%; transform: none; }
-  .hero-media::after { display: none; }
+  .hero-media { min-height: 0; order: -1; display: block; }
+  .hero-media img {
+    width: 100%; height: 62vw; max-height: 460px; margin: 0;
+    object-fit: cover; object-position: 28% 58%;
+    -webkit-mask-image: none; mask-image: none;
+  }
   .hero-copy { padding: 22px 20px 36px; }
   .wordmark { font-size: clamp(4.6rem, 22vw, 6.6rem); }
   .cast-head { flex-direction: column; align-items: flex-start; }
