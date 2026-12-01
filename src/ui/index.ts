@@ -103,7 +103,7 @@ export function createUI(opts: UIOptions): UIHandle {
   for (const s of Object.values(screens)) { s.el.classList.add('is-hidden'); root.append(s.el); }
   const settingsUI = createSettings(ctx, () => toggleSettings(false));
   root.append(settingsUI.el);
-  const rotate = h('div', { class: 'mr-rotate' }, frag(ICON.rotate), h('b', null, 'Rotate your device'), h('span', null, 'Mini Royale plays in landscape.'));
+  const rotate = h('div', { class: 'mr-rotate' }, frag(ICON.rotate), h('b', null, 'Rotate your device'), h('span', null, 'Zero Sum plays in landscape.'));
   if (mode === 'game') root.append(rotate);
   const gameAudio = new GameAudio(audio, () => (current === 'spectate' ? ctx.follow ?? opts.getFeaturedFighter?.() ?? null : current === 'broadcast' ? opts.getFeaturedFighter?.() ?? null : link.localFighterId));
 

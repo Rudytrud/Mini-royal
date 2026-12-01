@@ -136,7 +136,7 @@ export function createBroadcast(c: Ctx): Screen {
     if (document.fullscreenElement) void document.exitFullscreen(); else void document.documentElement.requestFullscreen?.();
   } }); fs.append(frag(ICON.fullscreen));
   const el = h('section', { class: 'mr-screen mr-bc' },
-    h('div', { class: 'mr-bc-tl' }, h('img', { class: 'mr-bc-logo', src: 'brand/logo.svg', alt: 'Mini Royale' }), h('div', { class: 'mr-bc-meta' }, n.live, h('div', { class: 'mr-bc-matchline' }, h('span', null, 'Match'), n.match))),
+    h('div', { class: 'mr-bc-tl' }, h('img', { class: 'mr-bc-logo', src: 'brand/logo.svg', alt: 'Zero Sum' }), h('div', { class: 'mr-bc-meta' }, n.live, h('div', { class: 'mr-bc-matchline' }, h('span', null, 'Match'), n.match))),
     h('div', { class: 'mr-bc-tr' },
       h('div', { class: 'mr-bc-stats mr-panel' },
         h('div', null, h('span', null, 'Alive'), n.alive), h('div', null, h('span', null, 'Time'), n.timer)),

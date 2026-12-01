@@ -63,7 +63,7 @@ export function mountFighterPreview(el: HTMLElement, cosmetics: Cosmetics): Figh
   const set = async (c: Cosmetics) => {
     const k = `${c.character}:${c.tint}:${c.backpack}`;
     if (k === m.key) return; m.key = k;
-    const assets = await loadBaseAssets();
+    const assets = await loadBaseAssets('/assets/characters/');
     if (!m.alive || m.key !== k) return;
     if (m.model) scene.remove(m.model);
     const model = instantiate(getTemplate(assets, c.character, c.tint, c.backpack));
