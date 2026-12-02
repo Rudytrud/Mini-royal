@@ -40,6 +40,9 @@ button, a { -webkit-tap-highlight-color: transparent; }
 
 .js main > [data-page] { display: none; }
 .js main > [data-page].is-active { display: block; }
+.has-gsap .hero .line > span { animation: none; }
+.sw-copy__title { font-family: var(--display); font-style: italic; text-transform: uppercase; letter-spacing: -0.02em; font-weight: 800; line-height: .9; }
+#battlefield { position: relative; }
 
 /* ---------- intro ---------- */
 #intro {

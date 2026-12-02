@@ -1,4 +1,5 @@
 import { CONTRACT_ADDRESS } from './config';
+import { ensureBattlefield, mountMotion, refreshMotion } from './motion';
 import type { CharacterId } from '../shared/types';
 
 const ROUTES: Record<string, string> = {
@@ -21,29 +22,22 @@ const MODES: Record<string, { title: string; copy: string; img: string; alt: str
   manual: {
     title: 'Manual',
     copy: 'Take direct control. Move, aim, shoot, dodge, and loot. On desktop that is keyboard and mouse. On a phone, touch controls, in landscape.',
-    img: '/site/gameplay/combat.webp',
-    alt: 'Manual play: a fighter firing across open grass.',
+    img: '/site/promo/combat.webp',
+    alt: 'Promotional view of fighters on the farmland road.',
   },
   auto: {
     title: 'Autonomous',
     copy: 'Pick a personality and let the fighter loot, move, and fight. It uses the same actions you can. Hand it the match, or take the controls back while the round is live.',
-    img: '/site/gameplay/woods.webp',
-    alt: 'A fighter moving through the woods under autonomous or manual control.',
+    img: '/site/promo/roads.webp',
+    alt: 'Promotional view along a wooded road on the island.',
   },
   watch: {
     title: 'Spectate',
     copy: 'Watch without controlling a fighter. The view follows the action, or you pick someone. You see who is alive, the clock, and the zone. Open it with Spectate now.',
-    img: '/site/gameplay/spectate.webp',
-    alt: 'Spectator view of several fighters fighting around a building.',
+    img: '/site/promo/survivor.webp',
+    alt: 'Promotional view of the farmland where the zone closes.',
   },
 };
-
-const JOURNEY = [
-  { title: 'Woodlands', body: 'Pines, rocks, and the coast. One of the quieter approaches onto the island.' },
-  { title: 'Roads and fields', body: 'Dirt tracks, fences, and farmland. The island is stitched together by roads, not by a second map.' },
-  { title: 'When it breaks', body: 'Weapons on the ground, tracers in the air. Pistol, SMG, shotgun, or rifle — whoever is holding them.' },
-  { title: 'The ring decides', body: 'Buildings, a road, and the shrinking zone. Stay inside it. The spectator view is this same island, with the HUD telling you who is left.' },
-];
 
 const PACKS = ['None', 'Scout pack', 'Supply pack', 'Crown pack'];
 
@@ -87,6 +81,8 @@ function show(path: string, animate: boolean, push = false) {
     window.scrollTo(0, 0);
     if (push && location.pathname !== clean) history.pushState({}, '', clean);
     bindReveals();
+    if (next === 'how') void ensureBattlefield().then(() => refreshMotion());
+    else refreshMotion();
     if (next !== 'fighters') dropPreview();
     else void syncModel();
   };
@@ -211,32 +207,6 @@ function setupFaq() {
       button.setAttribute('aria-expanded', String(open));
     });
   }
-}
-
-function setupJourney() {
-  const root = document.querySelector<HTMLElement>('[data-journey]');
-  if (!root) return;
-  const frames = $all('img', root.querySelector('.journey-frames')!);
-  const title = root.querySelector('[data-j-title]')!;
-  const body = root.querySelector('[data-j-body]')!;
-  const dots = root.querySelector('[data-j-dots]')!;
-  dots.innerHTML = JOURNEY.map((_, i) => `<i${i === 0 ? ' class="is-on"' : ''}></i>`).join('');
-  const marks = $all('i', dots);
-  let last = 0;
-  const onScroll = () => {
-    const rect = root.getBoundingClientRect();
-    const total = root.offsetHeight - window.innerHeight;
-    const passed = Math.min(Math.max(-rect.top, 0), total);
-    const p = total > 0 ? passed / total : 0;
-    const i = Math.min(JOURNEY.length - 1, Math.floor(p * JOURNEY.length));
-    if (i === last) return;
-    last = i;
-    frames.forEach((img, n) => img.classList.toggle('is-on', n === i));
-    marks.forEach((d, n) => d.classList.toggle('is-on', n === i));
-    title.textContent = JOURNEY[i].title;
-    body.textContent = JOURNEY[i].body;
-  };
-  window.addEventListener('scroll', onScroll, { passive: true });
 }
 
 function setupParallax() {
@@ -390,9 +360,9 @@ setupContract();
 setupModes();
 setupPersonas();
 setupFaq();
-setupJourney();
 setupParallax();
 setupTints();
+mountMotion();
 for (const cast of $all('[data-cast]')) setupCast(cast);
 show(location.pathname, false);
 playIntro();
