@@ -229,11 +229,13 @@ function setupContract() {
   if (!value || !button) return;
   if (!CONTRACT_ADDRESS) {
     value.textContent = 'Coming soon';
+    value.removeAttribute('title');
     value.classList.add('is-empty');
     button.disabled = true;
     return;
   }
   value.textContent = CONTRACT_ADDRESS;
+  value.title = CONTRACT_ADDRESS;
   value.classList.remove('is-empty');
   button.disabled = false;
   button.addEventListener('click', async () => {
