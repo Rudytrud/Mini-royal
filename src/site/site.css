@@ -44,6 +44,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .sw-copy__title { font-family: var(--display); font-style: italic; text-transform: uppercase; letter-spacing: -0.02em; font-weight: 800; line-height: .9; }
 #battlefield {
   position: relative;
+  background: #171717;
   --sw-bg: #171717;
   --sw-ink: #F3EFE6;
   --sw-ink-soft: rgba(243, 239, 230, .82);

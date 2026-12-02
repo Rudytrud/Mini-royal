@@ -81,7 +81,7 @@ function show(path: string, animate: boolean, push = false) {
     window.scrollTo(0, 0);
     if (push && location.pathname !== clean) history.pushState({}, '', clean);
     bindReveals();
-    if (next === 'how') void ensureBattlefield().then(() => refreshMotion());
+    if (next === 'home') void ensureBattlefield().then(() => refreshMotion());
     else refreshMotion();
     if (next !== 'fighters') dropPreview();
     else void syncModel();
