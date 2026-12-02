@@ -16,14 +16,26 @@ export function mountMotion() {
   document.documentElement.classList.add('has-gsap');
   if (reduce) return;
 
-  gsap.from('.nav', { y: -18, opacity: 0, duration: 0.4, ease: 'power2.out' });
-  gsap.utils.toArray<HTMLElement>('.hero .line > span').forEach((el, i) => {
-    gsap.fromTo(el, { yPercent: 110 }, { yPercent: 0, duration: 0.85, delay: 0.12 + i * 0.08, ease: EASE });
-  });
-  gsap.from('.hero .kicker, .hero .tagline, .hero .lede', {
-    y: 18, opacity: 0, duration: 0.55, stagger: 0.06, delay: 0.35, ease: 'power2.out',
-  });
-  gsap.from('.hero .btn', { y: 14, opacity: 0, duration: 0.4, stagger: 0.07, delay: 0.55, ease: 'power2.out' });
+  // The nav stays transform-free. A transform on it would trap the fixed mobile menu.
+  // Phones show the hero at full opacity immediately. A from-tween that starts at
+  // opacity 0 can stall on iOS and leave the type faded.
+  const coarse = matchMedia('(hover: none) and (pointer: coarse)').matches;
+  if (coarse) {
+    document.querySelectorAll<HTMLElement>('.hero .line > span').forEach((el) => { el.style.transform = 'none'; });
+  } else {
+    gsap.utils.toArray<HTMLElement>('.hero .line > span').forEach((el, i) => {
+      gsap.fromTo(el, { yPercent: 110 }, {
+        yPercent: 0, duration: 0.85, delay: 0.12 + i * 0.08, ease: EASE,
+        onComplete: () => { el.style.transform = 'none'; },
+      });
+    });
+    gsap.from('.hero .kicker, .hero .tagline, .hero .lede, .hero .btn', {
+      y: 16, opacity: 0, duration: 0.5, stagger: 0.05, delay: 0.2, ease: 'power2.out',
+      onComplete: () => {
+        gsap.set('.hero .kicker, .hero .tagline, .hero .lede, .hero .btn', { clearProps: 'opacity,transform' });
+      },
+    });
+  }
 
   const heroImg = document.querySelector('.hero-media img');
   if (heroImg) {
@@ -34,14 +46,22 @@ export function mountMotion() {
     });
   }
 
-  gsap.utils.toArray<HTMLElement>('.frame, .zone-stage, .spec-shot').forEach((el) => {
-    gsap.from(el, {
-      clipPath: 'polygon(14% 0%, 100% 0%, 100% 100%, 0% 100%)',
-      duration: 0.85,
-      ease: EASE,
-      scrollTrigger: { trigger: el, start: 'top 82%', once: true },
+  // Continuous parallax only. A clip-path "from" tween collapsed these pictures
+  // while scrolling and then snapped them back to full size.
+  gsap.utils.toArray<HTMLElement>('.frame img, .spec-shot img').forEach((img) => {
+    gsap.set(img, { scale: 1.08 });
+    gsap.fromTo(img, { yPercent: -2.5 }, {
+      yPercent: 2.5,
+      ease: 'none',
+      scrollTrigger: { trigger: img, start: 'top bottom', end: 'bottom top', scrub: 0.35 },
     });
   });
+  if (!coarse) {
+    window.setTimeout(() => {
+      document.querySelectorAll<HTMLElement>('.hero .line > span').forEach((el) => { el.style.transform = 'none'; });
+      gsap.set('.hero .kicker, .hero .tagline, .hero .lede, .hero .btn', { clearProps: 'opacity,transform' });
+    }, 1400);
+  }
 
   document.querySelectorAll<HTMLElement>('.btn-lime, .btn-ink').forEach((btn) => {
     if (!matchMedia('(hover: hover) and (pointer: fine)').matches) return;
@@ -73,30 +93,26 @@ export async function ensureBattlefield() {
       crossfade: 0.08,
       sections: [
         {
-          id: 'reveal', label: 'Overview', still: '/site/promo/reveal.webp',
-          clip: '/site/promo/vid/reveal.mp4', clipMobile: '/site/promo/vid/reveal-m.mp4',
-          accent: '#85936C', scroll: 1.35, linger: 0.35,
+          id: 'reveal', label: 'Overview', still: '/site/promo/reveal.webp', stillMobile: '/site/promo/reveal-m.webp',
+          accent: '#D5E88B', scroll: 1.15, linger: 0,
           eyebrow: 'The island', title: 'A living battlefield.',
           body: 'One map. Towns, roads, trees and industry, seen from a camera that only moves forward.',
         },
         {
-          id: 'roads', label: 'Roads', still: '/site/promo/roads.webp',
-          clip: '/site/promo/vid/roads.mp4', clipMobile: '/site/promo/vid/roads-m.mp4',
-          accent: '#85936C', scroll: 1.2, linger: 0.2,
+          id: 'roads', label: 'Roads', still: '/site/promo/roads.webp', stillMobile: '/site/promo/roads-m.webp',
+          accent: '#D5E88B', scroll: 1.05, linger: 0,
           eyebrow: 'The ground', title: 'Roads, roofs, timber.',
           body: 'The flight stays on the real island: river town, the bridge, wooded roads, then the works.',
         },
         {
-          id: 'combat', label: 'Combat', still: '/site/promo/combat.webp',
-          clip: '/site/promo/vid/combat.mp4', clipMobile: '/site/promo/vid/combat-m.mp4',
-          accent: '#C2410C', scroll: 1.25, linger: 0.28,
+          id: 'combat', label: 'Combat', still: '/site/promo/combat.webp', stillMobile: '/site/promo/combat-m.webp',
+          accent: '#D5E88B', scroll: 1.05, linger: 0,
           eyebrow: 'The fight', title: 'Every move counts.',
           body: 'Fighters on the same ground you play. Manual or autonomous — same speed, same weapons, no extra powers.',
         },
         {
-          id: 'survivor', label: 'Survivor', still: '/site/promo/survivor.webp',
-          clip: '/site/promo/vid/survivor.mp4', clipMobile: '/site/promo/vid/survivor-m.mp4',
-          accent: '#D5E88B', scroll: 1.4, linger: 0.4,
+          id: 'survivor', label: 'Survivor', still: '/site/promo/survivor.webp', stillMobile: '/site/promo/survivor-m.webp',
+          accent: '#D5E88B', scroll: 1.15, linger: 0,
           eyebrow: 'The end', title: 'Everyone enters. One remains.',
           body: 'The ring is on the ground. Stay inside it. One fighter is left.',
           cta: { primary: { label: 'Play now', href: '/play.html' }, secondary: { label: 'Spectate', href: '/play.html?screen=spectate' } },

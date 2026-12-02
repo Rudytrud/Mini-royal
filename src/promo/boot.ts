@@ -74,9 +74,12 @@ async function placeFighters(scene: THREE.Scene) {
 
 async function main() {
   const app = document.getElementById('app')!;
-  const ctx = createRenderContext(app, 'high');
+  const ctx = createRenderContext(app);
   ctx.renderer.setPixelRatio(1);
-  ctx.renderer.toneMappingExposure = 1.18;
+  ctx.renderer.setSize(window.innerWidth, window.innerHeight, false);
+  ctx.camera.aspect = window.innerWidth / window.innerHeight;
+  ctx.camera.updateProjectionMatrix();
+  ctx.renderer.toneMappingExposure = 1.12;
   const world = await createWorld(ctx);
   try { await placeFighters(ctx.scene); } catch (err) { console.warn('promo fighters skipped', err); }
 

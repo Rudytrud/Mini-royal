@@ -9,22 +9,9 @@
 <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml" />
 <link rel="preload" as="image" href="/site/hero.webp" />
 <link rel="stylesheet" href="/src/site/site.css" />
-<script>
-  document.documentElement.classList.add('js');
-  try {
-    if (sessionStorage.getItem('zs-intro') || matchMedia('(prefers-reduced-motion: reduce)').matches)
-      document.documentElement.classList.add('zs-skip-intro');
-  } catch (e) {}
-</script>
+<script>document.documentElement.classList.add('js');</script>
 </head>
 <body>
-<div id="intro" aria-hidden="true">
-  <svg class="mark" viewBox="0 0 64 64" fill="none" aria-hidden="true">
-    <circle cx="32" cy="32" r="21" stroke="#F3EFE6" stroke-width="9"/>
-    <path d="M18.5 49.5 L45.5 14.5" stroke="#D5E88B" stroke-width="8" stroke-linecap="round"/>
-  </svg>
-  <p class="word">ZERØ SUM</p>
-</div>
 <a class="skip" href="#content">Skip to content</a>
 <header class="nav">
   <a class="brand" href="/" data-nav>
@@ -182,8 +169,7 @@
         <p class="lede">The safe area starts wide. It holds, then shrinks toward a smaller circle, stage by stage. The minimap and the zone timer show when it moves. Standing outside drains health, and that damage rises as the circle gets tight.</p>
       </div>
       <div class="zone-stage">
-        <img src="/site/promo/combat.webp" width="1280" height="720" alt="Promotional view of the farmland, where the combat zone is marked on the ground." loading="lazy" />
-        <div class="zone-ring" aria-hidden="true"></div>
+        <img src="/site/promo/zone-map.webp" alt="The match map: the whole island from above, with the safe zone ring and the next circle drawn the way they appear in game." loading="lazy" />
       </div>
     </section>
     <section class="section">

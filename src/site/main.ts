@@ -342,19 +342,6 @@ function setupNav() {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeNav(); });
 }
 
-function playIntro() {
-  const intro = document.getElementById('intro');
-  if (!intro || document.documentElement.classList.contains('zs-skip-intro')) {
-    intro?.remove();
-    return;
-  }
-  window.setTimeout(() => {
-    intro.classList.add('is-out');
-    window.setTimeout(() => intro.remove(), 400);
-    try { sessionStorage.setItem('zs-intro', '1'); } catch { /* private mode */ }
-  }, 780);
-}
-
 setupNav();
 setupContract();
 setupModes();
@@ -365,7 +352,6 @@ setupTints();
 mountMotion();
 for (const cast of $all('[data-cast]')) setupCast(cast);
 show(location.pathname, false);
-playIntro();
 bindReveals();
 
 const modelWatch = document.querySelector('[data-model]');
