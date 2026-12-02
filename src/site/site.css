@@ -519,8 +519,11 @@ h1, h2, h3, .display {
   .features, .steps, .personas { grid-template-columns: 1fr 1fr; }
   .feature + .feature, .step + .step { border-left: 0; }
   .feature:nth-child(odd), .step:nth-child(odd) { border-right: 1px solid var(--line); }
-  .step { padding-left: 0; }
-  .step:nth-child(even) { padding-left: 16px; }
+  /* The desktop gutter (.step + .step) was still winning on the odd rows, so step 03 sat in. */
+  .step,
+  .step + .step,
+  .step:nth-child(odd),
+  .step:nth-child(even) { padding-left: 0; }
   .highlights, .systems, .pillars { grid-template-columns: 1fr 1fr; }
   .highlight:nth-child(3n+2), .highlight:nth-child(3n),
   .systems li:nth-child(3n+2), .systems li:nth-child(3n) { border-left: 0; }
@@ -618,6 +621,9 @@ h1, h2, h3, .display {
   .feature:nth-child(odd), .highlight:nth-child(odd), .systems li:nth-child(odd),
   .pillar:nth-child(odd), .step:nth-child(odd) { border-right: 0; }
   .feature + .feature, .step + .step { border-top: 1px solid var(--line); }
+  .step,
+  .step + .step,
+  .step:nth-child(odd),
   .step:nth-child(even) { padding-left: 0; }
   .picks { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 10px; padding-bottom: 6px; }
   .pick { flex: 0 0 42%; scroll-snap-align: start; }
