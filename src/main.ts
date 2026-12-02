@@ -116,10 +116,12 @@ export async function boot(mode: 'game' | 'broadcast') {
 
   let qInit = false;
   setLoad(0.9, 'Entering island');
+  const asked = new URLSearchParams(location.search).get('screen');
   const ui = createUI({
     root: document.getElementById('ui')!,
     link,
     mode,
+    initialScreen: mode === 'game' && asked === 'spectate' ? 'spectate' : undefined,
     screenToGround: (x, y) => {
       const local = link.localFighterId;
       const f = local !== null ? link.latest().fighters.find((q) => q.id === local) : undefined;

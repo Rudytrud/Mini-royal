@@ -81,7 +81,7 @@ export function createResults(c: Ctx): Screen {
       g.fillStyle = '#E2E8F0'; g.font = '600 34px Barlow';
       g.fillText(`${fighterMeta(w.cosmetics.character).name} · ${w.owner === 'human' ? 'Human' : 'AI fighter'} · ${w.kills} eliminations · survived ${fmtTime(survived(w, s))}`, 60, 510);
       g.fillStyle = '#94A3B8'; g.font = '500 24px Barlow'; g.fillText(c.link.offline ? 'Offline arena result' : 'Arena result', 60, 570);
-      const a = document.createElement('a'); a.download = `mini-royale-match-${s.matchNumber}.png`; a.href = cv.toDataURL('image/png'); a.click();
+      const a = document.createElement('a'); a.download = `zero-sum-match-${s.matchNumber}.png`; a.href = cv.toDataURL('image/png'); a.click();
     };
     logo.src = 'brand/logo.svg';
   }

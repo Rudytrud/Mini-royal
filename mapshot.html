@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Zero Sum map capture</title>
+<link rel="stylesheet" href="/src/styles/fonts.css" />
+<style>html,body{margin:0;background:#0d3a5c}canvas{display:block}</style>
+</head>
+<body>
+<canvas id="c" width="1800" height="1800"></canvas>
+<script type="module">
+import { drawMap } from '/src/ui/minimap.ts';
+
+const cv = document.getElementById('c');
+await document.fonts.ready;
+// Same plate the full-screen match map uses (center origin, labels, storm outside the ring),
+// at a higher plate resolution so the website image stays sharp.
+drawMap(cv, {
+  center: { x: 0, z: 0 },
+  span: 400,
+  ppm: 5,
+  labels: 'all',
+  zone: {
+    center: { x: 46, z: 4 },
+    radius: 112,
+    nextCenter: { x: 90, z: 12 },
+    nextRadius: 56,
+    stage: 1,
+    shrinking: false,
+    timeToNext: 22,
+    dps: 2,
+  },
+});
+window.__mapReady = true;
+</script>
+</body>
+</html>

@@ -2,5 +2,11 @@
   "framework": "vite",
   "installCommand": "npm install",
   "buildCommand": "npx vite build",
-  "outputDirectory": "dist"
+  "outputDirectory": "dist",
+  "rewrites": [
+    { "source": "/how-it-works", "destination": "/index.html" },
+    { "source": "/fighters", "destination": "/index.html" },
+    { "source": "/spectate", "destination": "/index.html" },
+    { "source": "/about", "destination": "/index.html" }
+  ]
 }

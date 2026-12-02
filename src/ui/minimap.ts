@@ -8,8 +8,10 @@ const COAST: { x: number; z: number }[] = [];
 for (let i = 0; i < 120; i++) { const th = (i / 120) * Math.PI * 2, r = coastRadius(th) + 3; COAST.push({ x: Math.cos(th) * r, z: Math.sin(th) * r }); } // half-extent in meters rendered into the base
 const PPM = 2; // base pixels per meter
 let BASE: HTMLCanvasElement | null = null;
+const BASES = new Map<number, HTMLCanvasElement>();
 
-function buildBase(): HTMLCanvasElement {
+function buildBase(px: number = PPM): HTMLCanvasElement {
+  const PPM = px;
   // Painted look (refs/5-island-map.png): soft hill-shaded terrain, glowing shallows, tree canopies, ink-edged roofs.
   const S = WORLD * 2 * PPM;
   const c = document.createElement('canvas'); c.width = c.height = S;
@@ -93,11 +95,18 @@ function buildBase(): HTMLCanvasElement {
   }
   return c;
 }
-export function minimapBase() { return (BASE ??= buildBase()); }
+export function minimapBase(ppm = PPM) {
+  if (ppm === PPM) return (BASE ??= buildBase(PPM));
+  let hit = BASES.get(ppm);
+  if (!hit) { hit = buildBase(ppm); BASES.set(ppm, hit); }
+  return hit;
+}
 
 export interface MapDraw {
   center: Vec2;
   span: number; // meters across the canvas
+  /** Pixels per meter for the static island plate. Default matches the in-game minimap. */
+  ppm?: number;
   zone: ZoneState | null;
   me?: FighterState | null; // arrow
   others?: FighterState[] | null; // spectator-only extra info
@@ -112,10 +121,11 @@ export function drawMap(cv: HTMLCanvasElement, d: MapDraw) {
   const sx = (x: number) => (x - d.center.x) * k + W / 2, sz = (z: number) => (z - d.center.z) * k + H / 2;
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.fillStyle = '#0d3a5c'; g.fillRect(0, 0, W, H);
-  const base = minimapBase();
-  const bx = (d.center.x - d.span / 2 * (W / S) + WORLD) * PPM, bz = (d.center.z - d.span / 2 * (H / S) + WORLD) * PPM;
+  const ppm = d.ppm ?? PPM;
+  const base = minimapBase(ppm);
+  const bx = (d.center.x - d.span / 2 * (W / S) + WORLD) * ppm, bz = (d.center.z - d.span / 2 * (H / S) + WORLD) * ppm;
   g.imageSmoothingEnabled = true;
-  g.drawImage(base, bx, bz, d.span * (W / S) * PPM, d.span * (H / S) * PPM, 0, 0, W, H);
+  g.drawImage(base, bx, bz, d.span * (W / S) * ppm, d.span * (H / S) * ppm, 0, 0, W, H);
 
   const z = d.zone;
   if (z) {

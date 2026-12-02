@@ -1,23 +1,376 @@
 <!doctype html>
-<html lang="en"><head>
+<html lang="en">
+<head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
-<meta name="theme-color" content="#0F172A" />
-<title>Mini Royale — Play it. Watch it. Survive it.</title>
-<link rel="icon" href="brand/favicon.svg" type="image/svg+xml" />
-<style>
-html,body{margin:0;height:100%;background:#0F172A;overflow:hidden;overscroll-behavior:none;touch-action:none;-webkit-user-select:none;user-select:none}
-#app,#ui{position:fixed;inset:0}#ui{z-index:2;pointer-events:none}#app canvas{display:block}
-#loader{position:fixed;inset:0;z-index:5;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 40%,#1E3A8A 0%,#0F172A 70%);transition:opacity .8s}
-#loader.done{opacity:0;pointer-events:none}
-#loader .box{display:flex;flex-direction:column;align-items:center;gap:22px;width:min(420px,80vw)}
-#loader img{width:min(320px,60vw)}
-#loader .track{width:100%;height:8px;border-radius:6px;background:rgba(255,255,255,.12);overflow:hidden}
-#loader-bar{height:100%;width:4%;background:linear-gradient(90deg,#FFC107,#ffdc6b);border-radius:6px;transition:width .4s}
-#loader-text{font:600 14px/1 system-ui,sans-serif;letter-spacing:.06em;color:#cbd5e1;text-transform:uppercase}
-</style></head>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="theme-color" content="#171717" />
+<meta name="description" content="Zero Sum is a top-down last-player-standing game. Play your fighter, hand it to an AI personality, or spectate as the arena closes in." />
+<title>Zero Sum — Everyone enters. One remains.</title>
+<link rel="icon" href="/brand/favicon.svg" type="image/svg+xml" />
+<link rel="preload" as="image" href="/site/hero.webp" />
+<link rel="stylesheet" href="/src/site/site.css" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
 <body>
-<div id="app"></div><div id="ui"></div>
-<div id="loader"><div class="box"><img src="brand/logo.svg" alt="Mini Royale" /><div class="track"><div id="loader-bar"></div></div><div id="loader-text">Loading</div></div></div>
-<script type="module">import { boot } from '/src/main.ts'; boot('game').catch((e) => { console.error(e); const t = document.getElementById('loader-text'); if (t) t.textContent = 'Failed to start: ' + e.message; });</script>
-</body></html>
+<a class="skip" href="#content">Skip to content</a>
+<header class="nav">
+  <a class="brand" href="/" data-nav>
+    <svg viewBox="0 0 64 64" fill="none" aria-hidden="true"><circle cx="32" cy="32" r="21" stroke="currentColor" stroke-width="9"/><path d="M18.5 49.5 L45.5 14.5" stroke="currentColor" stroke-width="8" stroke-linecap="round"/></svg>
+    <b>ZERØ SUM</b>
+  </a>
+  <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Open menu"><span></span></button>
+  <nav id="site-nav" class="nav-links" aria-label="Primary">
+    <a href="/" data-nav data-page="home">Home</a>
+    <a href="/how-it-works" data-nav data-page="how">How it works</a>
+    <a href="/fighters" data-nav data-page="fighters">Fighters</a>
+    <a href="/spectate" data-nav data-page="spectate">Spectate</a>
+    <a href="/about" data-nav data-page="about">About</a>
+  </nav>
+  <a class="btn btn-lime" href="/play.html">Play now</a>
+</header>
+<noscript><p class="noscript">Pages are listed in full below. Play now opens the game.</p></noscript>
+<main id="content">
+  <article data-page="home" class="is-active">
+    <section class="hero on-cream">
+      <div class="hero-copy">
+        <p class="kicker">A competitive survival game</p>
+        <h1 class="wordmark">
+          <span class="line"><span>ZERØ</span></span>
+          <span class="line"><span>SUM</span></span>
+        </h1>
+        <p class="tagline">Everyone enters. One remains.</p>
+        <p class="lede">A fast, angled top-down fight on one island. Take the controls, set an autonomous fighter, or watch the zone close until a single survivor is left.</p>
+        <div class="btn-row">
+          <a class="btn btn-lime" href="/play.html"><span>Play now</span></a>
+          <a class="btn btn-line" href="/play.html?screen=spectate"><span>Spectate</span><svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+        </div>
+      </div>
+      <div class="hero-media" data-parallax>
+        <img src="/site/hero.webp" width="1072" height="470" alt="A fighter in olive kit looks out over the island, its lighthouse, town, and bridge." fetchpriority="high" />
+      </div>
+    </section>
+    <section id="battlefield" aria-label="A living battlefield"></section>
+    <section class="features" aria-label="What Zero Sum is">
+      <article class="feature">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="9" r="2.2"/><circle cx="16" cy="9" r="2.2"/><path d="M4.5 18c.6-2.4 2.4-3.5 3.5-3.5S11 15.6 12 18M12 18c1-2.4 2.6-3.5 4-3.5s2.9 1.1 3.5 3.5"/></svg>
+        <h3>32 fighters</h3>
+        <p>You and autonomous fighters fill every match. A round starts even if you are the only person playing.</p>
+      </article>
+      <article class="feature">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+        <h3>Manual &amp; autonomous</h3>
+        <p>Play the fighter yourself, or choose a personality and let it compete. You can take over or hand off during a match.</p>
+      </article>
+      <article class="feature">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16l4-8 4 5 3-4 5 7"/><path d="M3 19h18"/></svg>
+        <h3>Dynamic arena</h3>
+        <p>A shrinking battlefield. Stay inside the ring as it closes and the edge starts to hurt.</p>
+      </article>
+      <article class="feature">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16l2-8 4 2 4-2 2 8"/><path d="M8 16h8v2H8z"/></svg>
+        <h3>Last player standing</h3>
+        <p>Outlast the field. One fighter leaves the match alive.</p>
+      </article>
+    </section>
+    <section class="section">
+      <div class="wrap split">
+        <div class="reveal">
+          <p class="kicker">The match</p>
+          <h2><span class="line"><span>A last-player-standing</span></span><span class="line"><span>experience.</span></span></h2>
+          <p class="lede">Zero Sum is a fast-paced, top-down survival game where fighters compete in a dynamic battlefield. Take control of your character, configure an autonomous fighter, or spectate the action as the arena closes in.</p>
+          <p class="lede">Everyone enters. Only one remains.</p>
+        </div>
+        <figure class="frame">
+          <img src="/site/promo/reveal.webp" width="1280" height="720" alt="Promotional view of the island from above: towns, roads, river and harbor, with no interface." loading="lazy" />
+          <figcaption>Farmland — real match</figcaption>
+        </figure>
+      </div>
+    </section>
+    <section class="section" style="padding-top:0">
+      <div class="wrap">
+        <p class="kicker">In the arena</p>
+        <h2 class="display" style="font-size:clamp(2.6rem,5vw,4.2rem);margin-bottom:22px">Six ways the match is played.</h2>
+      </div>
+      <div class="highlights wrap" style="width:min(1180px,calc(100% - 48px))">
+        <article class="highlight"><h3>Manual combat</h3><p>Move, aim, and shoot. Keyboard and mouse, or touch sticks on a phone held sideways.</p></article>
+        <article class="highlight"><h3>Autonomous combat</h3><p>An AI personality drives the same actions a player can: move, loot, heal, and fight.</p></article>
+        <article class="highlight"><h3>Shrinking battlefield</h3><p>The safe circle waits, then closes. Outside it, the zone deals damage that climbs as the ring gets small.</p></article>
+        <article class="highlight"><h3>Customization</h3><p>Four outfit colors and four backpacks, including none. Cosmetic only — speed, health, and hitbox stay identical.</p></article>
+        <article class="highlight"><h3>AI personalities</h3><p>Aggressive, Tactical, Survivor, Opportunist, Scavenger, and Balanced. They change decisions, not stats.</p></article>
+        <article class="highlight"><h3>Spectator mode</h3><p>Watch the match on your device: alive count, clock, zone, minimap, and the fighter in focus.</p></article>
+      </div>
+    </section>
+    <section class="section" style="padding-top:10px">
+      <div class="wrap">
+        <div class="cast-head">
+          <div>
+            <p class="kicker">The roster</p>
+            <h2>Choose your fighter.</h2>
+          </div>
+          <a class="btn btn-line" href="/fighters" data-nav>All fighters</a>
+        </div>
+        <div class="stage" data-cast>
+          <div class="stage-art" data-stage-art data-spin="on">
+            <img src="/site/fighters/ranger.webp" width="1024" height="1024" alt="Ranger, a blond fighter in an olive tactical vest." data-portrait />
+          </div>
+          <div class="stage-copy">
+            <h3 data-fname><span>Ranger</span></h3>
+            <p data-fcopy>Blond-haired tactical adventurer in olive kit. Same speed, health, and hitbox as the rest of the roster.</p>
+            <div class="picks" role="listbox" aria-label="Fighters">
+              <button class="pick is-on" type="button" data-id="ranger" data-name="Ranger" data-accent="#E4E7D6" data-copy="Blond-haired tactical adventurer in olive kit. Same speed, health, and hitbox as the rest of the roster."><img src="/site/fighters/ranger.webp" alt="" /><span>Ranger</span></button>
+              <button class="pick" type="button" data-id="rogue" data-name="Rogue" data-accent="#E5DCEA" data-copy="Streetwear fighter with pink hair, a visor, and colorful clothing. Looks different. Plays by the same rules."><img src="/site/fighters/rogue.webp" alt="" /><span>Rogue</span></button>
+              <button class="pick" type="button" data-id="cluck" data-name="Cluck" data-accent="#F3E6C4" data-copy="Yellow chicken costume, red comb, sunglasses, and tactical pockets. A look, not a special ability."><img src="/site/fighters/cluck.webp" alt="" /><span>Cluck</span></button>
+              <button class="pick" type="button" data-id="phantom" data-name="Phantom" data-accent="#E8D5CC" data-copy="Armored mercenary with a dark helmet and an illuminated visor. No unique weapon or stat boost."><img src="/site/fighters/phantom.webp" alt="" /><span>Phantom</span></button>
+              <button class="pick" type="button" data-id="boss" data-name="Boss" data-accent="#E4E2E0" data-copy="Sharp suit, dark sunglasses, black hair, and a red tie. Style only — the suit does not change the fight."><img src="/site/fighters/boss.webp" alt="" /><span>Boss</span></button>
+              <button class="pick" type="button" data-id="hopper" data-name="Hopper" data-accent="#D7E8D4" data-copy="Bright green frog hoodie with eyes on the hood, and colorful sneakers. The grin is cosmetic."><img src="/site/fighters/hopper.webp" alt="" /><span>Hopper</span></button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="ca" id="contract" aria-labelledby="ca-heading">
+      <div class="wrap">
+        <h2 id="ca-heading">Contract Address</h2>
+        <div class="ca-row">
+          <p class="ca-value is-empty" id="ca-value" role="status">Coming soon</p>
+          <button class="btn btn-lime ca-copy" id="ca-copy" type="button" disabled>Copy</button>
+        </div>
+      </div>
+    </section>
+    <section class="finale">
+      <img src="/site/hero.webp" alt="" width="1072" height="470" />
+      <div class="veil"></div>
+      <div class="finale-inner">
+        <svg class="mark" viewBox="0 0 64 64" fill="none" aria-hidden="true"><circle cx="32" cy="32" r="21" stroke="#F3EFE6" stroke-width="9"/><path d="M18.5 49.5 L45.5 14.5" stroke="#D5E88B" stroke-width="8" stroke-linecap="round"/></svg>
+        <h2>ZERØ SUM</h2>
+        <p class="tagline">Everyone enters. One remains.</p>
+        <a class="btn btn-lime" href="/play.html">Play now</a>
+      </div>
+    </section>
+  </article>
+
+  <article data-page="how">
+    <header class="page-head wrap">
+      <p class="kicker">How it works</p>
+      <h1><span class="line"><span>Simple.</span></span><span class="line"><span>Competitive.</span></span><span class="line"><span>Repeatable.</span></span></h1>
+      <p class="lede">Four beats, then the ring. Every line below is something the current game already does.</p>
+    </header>
+    <div class="wrap">
+      <ol class="steps">
+        <li class="step"><em>01</em><h3>Choose your fighter</h3><p>Pick Ranger, Rogue, Cluck, Phantom, Boss, or Hopper. Outfit color and backpack are cosmetic.</p></li>
+        <li class="step"><em>02</em><h3>Choose your control</h3><p>Play manually, or set an AI personality and let it compete. You can switch during the match.</p></li>
+        <li class="step"><em>03</em><h3>Enter the arena</h3><p>Queue for the next match. You spawn on the ground with a pistol. Find SMGs, shotguns, rifles, ammo, medkits, and armor.</p></li>
+        <li class="step"><em>04</em><h3>Survive</h3><p>Stay inside the shrinking zone, outlast the other fighters, and be the last one standing.</p></li>
+      </ol>
+    </div>
+    <section class="zone">
+      <div class="zone-copy">
+        <p class="kicker on-ink">The ring</p>
+        <h2>The shrinking zone.</h2>
+        <p class="lede">The safe area starts wide. It holds, then shrinks toward a smaller circle, stage by stage. The minimap and the zone timer show when it moves. Standing outside drains health, and that damage rises as the circle gets tight.</p>
+      </div>
+      <div class="zone-stage">
+        <img src="/site/promo/zone-map.webp" alt="The match map: the whole island from above, with the safe zone ring and the next circle drawn the way they appear in game." loading="lazy" />
+      </div>
+    </section>
+    <section class="section">
+      <div class="wrap">
+        <p class="kicker">Core systems</p>
+        <h2 class="display" style="font-size:clamp(2.8rem,6vw,4.8rem);margin-bottom:8px">What a match actually uses.</h2>
+        <ul class="systems">
+          <li><b>Angled top-down</b><span>The camera sits above the island for the whole match.</span></li>
+          <li><b>Manual or autonomous</b><span>Same fighter, two ways to drive it, switchable in the match.</span></li>
+          <li><b>Six personalities</b><span>They weight looting, fighting, cover, and the zone. No stat bonuses.</span></li>
+          <li><b>Four weapons</b><span>Pistol, SMG, shotgun, assault rifle, in several rarities.</span></li>
+          <li><b>Health and armor</b><span>Medkits and shields. The HUD shows both bars and your ammo.</span></li>
+          <li><b>One island</b><span>Towns, roads, woods, industry, a bridge, and a harbor. No second map.</span></li>
+        </ul>
+      </div>
+    </section>
+    <section class="section" style="padding-top:0">
+      <div class="wrap">
+        <p class="kicker">Play your way</p>
+        <h2 class="display" style="font-size:clamp(3rem,7vw,5.5rem);margin-bottom:22px">Play your way.</h2>
+        <div class="modes" data-modes>
+          <div class="mode-tabs" role="tablist" aria-label="Ways to experience Zero Sum">
+            <button class="mode-tab is-on" type="button" role="tab" aria-selected="true" data-mode="manual">Manual</button>
+            <button class="mode-tab" type="button" role="tab" aria-selected="false" data-mode="auto">Autonomous</button>
+            <button class="mode-tab" type="button" role="tab" aria-selected="false" data-mode="watch">Spectate</button>
+          </div>
+          <div class="mode-panel">
+            <img src="/site/gameplay/combat.webp" alt="Manual play: a fighter firing across open grass." data-mode-img width="947" height="547" />
+            <div class="cap">
+              <h3 data-mode-title>Manual</h3>
+              <p data-mode-copy>Take direct control. Move, aim, shoot, dodge, and loot. On desktop that is keyboard and mouse. On a phone, touch controls, in landscape.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="section" style="padding-top:0">
+      <div class="wrap">
+        <p class="kicker">Autonomous</p>
+        <h2 class="display" style="font-size:clamp(2.8rem,6vw,4.6rem)">Personalities, not powers.</h2>
+        <p class="lede" style="margin:14px 0 22px">Each personality changes what the fighter prefers to do. None of them add health, speed, or a special attack.</p>
+        <div class="personas" data-personas role="listbox" aria-label="AI personalities">
+          <button class="persona is-on" type="button" data-accent="#C2410C" data-pose="rogue"><b>Aggressive</b><span>Hunts for fights and pushes opponents.</span></button>
+          <button class="persona" type="button" data-accent="#85936C" data-pose="ranger"><b>Tactical</b><span>Holds cover and picks favorable angles.</span></button>
+          <button class="persona" type="button" data-accent="#3E4A32" data-pose="hopper"><b>Survivor</b><span>Avoids risk and stays ahead of the zone.</span></button>
+          <button class="persona" type="button" data-accent="#8A6A2F" data-pose="phantom"><b>Opportunist</b><span>Strikes weakened fighters nearby.</span></button>
+          <button class="persona" type="button" data-accent="#5C6B4A" data-pose="cluck"><b>Scavenger</b><span>Loots first: weapons, armor, supplies.</span></button>
+          <button class="persona" type="button" data-accent="#171717" data-pose="boss"><b>Balanced</b><span>Adapts between looting, fighting, and surviving.</span></button>
+        </div>
+        <p class="persona-note">Selecting a personality here only previews the idea. You set the one your fighter uses in the game, before the match.</p>
+      </div>
+    </section>
+  </article>
+
+  <article data-page="fighters">
+    <header class="page-head wrap">
+      <p class="kicker">The fighters</p>
+      <h1>Choose your fighter.</h1>
+      <p class="lede">Six looks. One set of rules. Clothing, hair, and headgear are the difference — not health, speed, or a signature weapon.</p>
+    </header>
+    <section class="section" style="padding-top:10px">
+      <div class="wrap">
+        <div class="stage" data-cast>
+          <div class="stage-art" data-stage-art data-spin="on">
+            <img src="/site/fighters/ranger.webp" width="1024" height="1024" alt="" data-portrait />
+          </div>
+          <div class="stage-copy">
+            <h3 data-fname><span>Ranger</span></h3>
+            <p data-fcopy>Blond-haired tactical adventurer wearing olive-colored equipment.</p>
+            <div class="picks" role="listbox" aria-label="Fighters">
+              <button class="pick is-on" type="button" data-id="ranger" data-name="Ranger" data-accent="#E4E7D6" data-copy="Blond-haired tactical adventurer wearing olive-colored equipment."><img src="/site/fighters/ranger.webp" alt="" /><span>Ranger</span></button>
+              <button class="pick" type="button" data-id="rogue" data-name="Rogue" data-accent="#E5DCEA" data-copy="Streetwear-inspired fighter with pink hair, a visor, and colorful clothing."><img src="/site/fighters/rogue.webp" alt="" /><span>Rogue</span></button>
+              <button class="pick" type="button" data-id="cluck" data-name="Cluck" data-accent="#F3E6C4" data-copy="A yellow chicken costume, red comb, sunglasses, and tactical accessories."><img src="/site/fighters/cluck.webp" alt="" /><span>Cluck</span></button>
+              <button class="pick" type="button" data-id="phantom" data-name="Phantom" data-accent="#E8D5CC" data-copy="Armored mercenary with a dark helmet, an illuminated visor, and red-orange details."><img src="/site/fighters/phantom.webp" alt="" /><span>Phantom</span></button>
+              <button class="pick" type="button" data-id="boss" data-name="Boss" data-accent="#E4E2E0" data-copy="Sharp suit, dark sunglasses, black hair, and a red tie."><img src="/site/fighters/boss.webp" alt="" /><span>Boss</span></button>
+              <button class="pick" type="button" data-id="hopper" data-name="Hopper" data-accent="#D7E8D4" data-copy="Bright green frog hoodie with prominent frog eyes, sneakers, and colorful accessories."><img src="/site/fighters/hopper.webp" alt="" /><span>Hopper</span></button>
+            </div>
+            <div class="btn-row"><a class="btn btn-ink" href="/play.html" data-play-fighter>Play as this fighter</a></div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="section" style="background:var(--off)">
+      <div class="wrap style-grid">
+        <div>
+          <p class="kicker">Loadout</p>
+          <h2>Your style. Your strategy.</h2>
+          <p class="lede">Style is the outfit and the backpack. Strategy is manual or autonomous, and which personality you trust. Colors and packs do not change speed, health, or weapons.</p>
+          <p class="label" style="margin:22px 0 0;font-family:var(--display);letter-spacing:.14em;text-transform:uppercase;font-size:13px">Outfit</p>
+          <div class="swatches" role="radiogroup" aria-label="Outfit color" data-tints>
+            <button class="swatch is-on" type="button" role="radio" aria-checked="true" aria-label="Original" data-tint="0" data-label="Original" style="--sw:conic-gradient(#C5D97A 0 25%, #1E293B 0 50%, #C8A26B 0 75%, #E2E8F0 0)"></button>
+            <button class="swatch" type="button" role="radio" aria-checked="false" aria-label="Midnight" data-tint="1" data-label="Midnight" style="--sw:#1E293B"></button>
+            <button class="swatch" type="button" role="radio" aria-checked="false" aria-label="Desert" data-tint="2" data-label="Desert" style="--sw:#C8A26B"></button>
+            <button class="swatch" type="button" role="radio" aria-checked="false" aria-label="Arctic" data-tint="3" data-label="Arctic" style="--sw:#E2E8F0"></button>
+          </div>
+          <p data-tint-name style="margin:0 0 16px;font-family:var(--display);font-style:italic;font-size:22px">Original</p>
+          <p class="label" style="margin:0;font-family:var(--display);letter-spacing:.14em;text-transform:uppercase;font-size:13px">Backpack</p>
+          <div class="stepper" data-packs>
+            <button class="iconbtn" type="button" data-bp="-1" aria-label="Previous backpack">‹</button>
+            <b data-bp-name>None</b>
+            <button class="iconbtn" type="button" data-bp="1" aria-label="Next backpack">›</button>
+          </div>
+          <p class="lede" style="margin-top:14px">None, Scout pack, Supply pack, or Crown pack. Set them in My Fighter before you queue. The game model on the right updates when this device can load it.</p>
+        </div>
+        <div class="model" data-model hidden>
+          <div class="model-stage" data-stage></div>
+          <p>In-game model</p>
+        </div>
+      </div>
+    </section>
+  </article>
+
+  <article data-page="spectate">
+    <header class="page-head wrap">
+      <p class="kicker">Spectator</p>
+      <h1>Watch the action unfold.</h1>
+      <p class="lede">Spectator mode follows the match running in your browser. It is not a public lobby, and it does not invent viewer counts or a replay list.</p>
+    </header>
+    <section class="section" style="padding-top:12px">
+      <div class="wrap spec-grid">
+        <figure class="spec-shot">
+          <img src="/site/promo/survivor.webp" width="1280" height="720" alt="Promotional view toward the last stretch of the island. The live spectator, with its match clock and alive count, opens from Spectate now." loading="lazy" />
+          <figcaption>Promotional camera over the real island. The live spectator, with its clock and alive count, opens from the button.</figcaption>
+        </figure>
+        <div class="spec-facts">
+          <article><h3>This match</h3><p>Match number and clock, read from the match you are watching.</p></article>
+          <article><h3>Fighters alive</h3><p>How many are still in. The number moves as eliminations happen.</p></article>
+          <article><h3>The zone</h3><p>Where the ring sits, and when it moves next.</p></article>
+          <article><h3>Who you follow</h3><p>An auto camera, or step through fighters yourself. No replays are stored.</p></article>
+          <a class="btn btn-lime" href="/play.html?screen=spectate">Spectate now</a>
+        </div>
+      </div>
+    </section>
+  </article>
+
+  <article data-page="about">
+    <header class="page-head wrap">
+      <p class="kicker">About Zero Sum</p>
+      <h1>A competitive survival experience.</h1>
+      <p class="lede">Zero Sum puts player-controlled and autonomous fighters in the same last-player-standing match. It is built to be quick to start, tense to finish, and easy to run again.</p>
+    </header>
+    <div class="pillars wrap">
+      <article class="pillar"><h3>Competitive</h3><p>One winner. Humans and AI share the same speed, health, and weapons. The personality changes choices, not power.</p></article>
+      <article class="pillar"><h3>Replayable</h3><p>A match is about five minutes, with 32 fighters. Queue again from the results, or turn on auto-requeue.</p></article>
+      <article class="pillar"><h3>On your screen</h3><p>Keyboard and mouse, or touch controls. Phones play in landscape. Spectator mode is there when you would rather watch.</p></article>
+    </div>
+    <section class="section">
+      <div class="wrap">
+        <p class="kicker">Questions</p>
+        <h2 class="display" style="font-size:clamp(2.8rem,6vw,4.4rem);margin-bottom:12px">FAQ</h2>
+        <div class="faq" data-faq>
+          <div class="faq-item">
+            <button type="button" aria-expanded="false">What is Zero Sum?<i aria-hidden="true">+</i></button>
+            <div class="faq-a"><div><p>A top-down survival match on one island. Fighters loot, fight, and race a shrinking zone until one remains. You can play, let an AI play your fighter, or spectate.</p></div></div>
+          </div>
+          <div class="faq-item">
+            <button type="button" aria-expanded="false">How do I play?<i aria-hidden="true">+</i></button>
+            <div class="faq-a"><div><p>Open Play now, pick a fighter, and enter the next match. You spawn on the ground with a pistol. Move, aim, and shoot, and pick up weapons, ammo, medkits, and armor.</p></div></div>
+          </div>
+          <div class="faq-item">
+            <button type="button" aria-expanded="false">What is autonomous mode?<i aria-hidden="true">+</i></button>
+            <div class="faq-a"><div><p>Your fighter acts on its own using the personality you chose. It moves, loots, and fights with the same inputs a player has. You can take control, or hand it back, during the match.</p></div></div>
+          </div>
+          <div class="faq-item">
+            <button type="button" aria-expanded="false">What AI personalities are available?<i aria-hidden="true">+</i></button>
+            <div class="faq-a"><div><p>Aggressive, Tactical, Survivor, Opportunist, Scavenger, and Balanced. They change priorities — pushing fights, holding cover, avoiding the zone, finishing weak targets, looting, or mixing all of that. They do not grant extra health or damage.</p></div></div>
+          </div>
+          <div class="faq-item">
+            <button type="button" aria-expanded="false">Can I customize my fighter?<i aria-hidden="true">+</i></button>
+            <div class="faq-a"><div><p>Yes. Four outfit colors — Original, Midnight, Desert, Arctic — and backpacks: None, Scout pack, Supply pack, Crown pack. They are cosmetic. Every fighter keeps the same speed, health, and hitbox.</p></div></div>
+          </div>
+          <div class="faq-item">
+            <button type="button" aria-expanded="false">Can I spectate matches?<i aria-hidden="true">+</i></button>
+            <div class="faq-a"><div><p>Yes. Spectate now opens the spectator view of the match on your device: alive count, clock, zone, minimap, and a fighter to follow. There is no shared public match list and no replay library.</p></div></div>
+          </div>
+          <div class="faq-item">
+            <button type="button" aria-expanded="false">Can I play on mobile?<i aria-hidden="true">+</i></button>
+            <div class="faq-a"><div><p>Yes. Touch controls are built in. The game asks you to rotate to landscape. Graphics quality can be lowered in settings.</p></div></div>
+          </div>
+          <div class="faq-item">
+            <button type="button" aria-expanded="false">How does the shrinking battlefield work?<i aria-hidden="true">+</i></button>
+            <div class="faq-a"><div><p>The safe circle holds, then shrinks in stages toward the middle of the island. Outside the ring you take damage, and that damage increases in later stages. The HUD timer tells you when the zone moves.</p></div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </article>
+</main>
+<footer class="foot">
+  <a class="brand" href="/" data-nav><b>ZERØ SUM</b></a>
+  <nav aria-label="Footer">
+    <a href="/how-it-works" data-nav>How it works</a>
+    <a href="/fighters" data-nav>Fighters</a>
+    <a href="/spectate" data-nav>Spectate</a>
+    <a href="/about" data-nav>About</a>
+    <a href="/play.html">Play</a>
+  </nav>
+  <span>Everyone enters. One remains.</span>
+</footer>
+<div class="wipe" aria-hidden="true"></div>
+<script type="module" src="/src/site/main.ts"></script>
+</body>
+</html>

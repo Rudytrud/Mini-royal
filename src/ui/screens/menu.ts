@@ -14,9 +14,6 @@ export function createMenu(c: Ctx): Screen {
     h('span', { class: 'mr-slab-in' }, frag(ICON.play), h('span', { class: 'mr-play-label' }, 'Play')));
   const nav = (icon: string, label: string, on: () => void, extra = '') =>
     h('button', { class: 'mr-navbtn ' + extra, type: 'button', onclick: () => { c.audio.uiClick(); on(); }, onmouseenter: () => c.audio.uiHover() }, frag(icon), h('span', null, label));
-  const wallet = h('button', { class: 'mr-wallet', type: 'button', 'aria-disabled': 'true', title: 'Connect wallet: coming soon. Guests can play without one.', 'aria-label': 'Connect wallet (coming soon)' },
-    frag(ICON.wallet), h('em', null, 'Soon'));
-
   const previewEl = h('div', { class: 'mr-menu-preview' });
   const plateName = h('b'); const plateLine = h('span');
   const plate = h('button', { class: 'mr-plate', type: 'button', onclick: () => c.go('lobby') }, plateName, plateLine, h('em', null, 'Change fighter'));
@@ -29,7 +26,7 @@ export function createMenu(c: Ctx): Screen {
   const el = h('section', { class: 'mr-screen mr-menu' },
     h('div', { class: 'mr-menu-scrim' }),
     h('div', { class: 'mr-menu-left' },
-      h('img', { class: 'mr-logo', src: 'brand/logo.svg', alt: 'Mini Royale', draggable: 'false' }),
+      h('img', { class: 'mr-logo', src: 'brand/logo.svg', alt: 'Zero Sum', draggable: 'false' }),
       h('div', { class: 'mr-menu-nav' },
         play, who,
         h('nav', { class: 'mr-navgrid mr-navtiles', 'aria-label': 'More' },
@@ -39,7 +36,7 @@ export function createMenu(c: Ctx): Screen {
           nav(ICON.gear, 'Settings', () => c.openSettings())),
       ),
     ),
-    h('div', { class: 'mr-menu-top' }, status, wallet),
+    h('div', { class: 'mr-menu-top' }, status),
     h('div', { class: 'mr-pedestal mr-menu-pedestal' }), previewEl, plate, facts,
   );
 
