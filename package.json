@@ -4,6 +4,8 @@
   "description": "",
   "main": "index.js",
   "scripts": {
+    "build:server": "node server/build.mjs",
+    "test:mp": "node --import tsx tests/mp.test.ts",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],

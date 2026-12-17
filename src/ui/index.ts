@@ -1,3 +1,4 @@
+import { Rooms } from './rooms';
 import { BALANCE } from '../shared/balance';
 /**
  * Mini Royale UI entry — DOM screens over the WebGL canvas, input, and audio.
@@ -80,6 +81,17 @@ export function createUI(opts: UIOptions): UIHandle {
     setFollow: (id) => { if (ctx.follow === id) return; ctx.follow = id; opts.onSpectateTarget?.(id); },
   };
 
+  if (opts.arena) {
+    ctx.rooms = new Rooms(ctx, opts.arena);
+    opts.arena.onReset(() => {
+      ctx.queued = wasPlaying = watching = false;
+      deadAt = -1;
+      ctx.setFollow(null);
+      hud.feed.clear();
+      noteElims([{ t: 'phase', phase: 'lobby' }]);
+    });
+  }
+
   const input = new InputController({
     link, screenToGround: opts.screenToGround, settings: () => settings,
     onAction: (a) => {
@@ -146,7 +158,10 @@ export function createUI(opts: UIOptions): UIHandle {
     const me = fighterById(s, link.localFighterId);
     const running = s.phase === 'prep' || s.phase === 'deploy' || s.phase === 'battle' || s.phase === 'final';
     const over = s.phase === 'complete' || s.phase === 'results';
-    if (running && me && ctx.queued) { ctx.queued = false; wasPlaying = true; if (current === 'lobby' || current === 'menu') show('hud'); }
+    if (!link.offline && running && !me && ctx.queued && current === 'lobby') show('spectate');
+    // A room token can restore an active fighter after a page refresh.
+    if (!link.offline && running && me && !wasPlaying && current === 'menu') ctx.queued = true;
+    if (running && me && ctx.queued) { ctx.queued = false; wasPlaying = true; if (current === 'lobby' || current === 'menu' || current === 'spectate') show('hud'); }
     if (running && me && wasPlaying && me.alive && (current === 'lobby')) show('hud');
     if (current === 'hud') {
       if (over) { show('results'); return; }
@@ -160,9 +175,14 @@ export function createUI(opts: UIOptions): UIHandle {
       if (!me && !running) show('lobby');
     }
     if (current === 'spectate' && over && s.winner !== null) show('results');
+    if (!link.offline && s.phase === 'lobby' && wasPlaying && current !== 'results') {
+      wasPlaying = false;
+      if (!ctx.queued) link.leave();
+    }
     if (current === 'results' && s.phase === 'lobby') {
       const rejoin = wasPlaying && profile.autoRequeue;
       wasPlaying = false; deadAt = -1;
+      if (!link.offline && !rejoin && !ctx.queued) link.leave();
       if (rejoin) { ctx.join(); show('lobby'); } else show(watching ? 'spectate' : 'lobby');
     }
   }
@@ -197,6 +217,7 @@ export function createUI(opts: UIOptions): UIHandle {
 
   opts.onQualityChange?.(settings.quality);
   show(mode === 'broadcast' ? 'broadcast' : opts.initialScreen ?? 'menu');
+  ctx.rooms?.init();
   if (mode === 'broadcast') { input.setActive(false); }
 
   return {

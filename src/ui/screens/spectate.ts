@@ -78,7 +78,8 @@ export function createSpectate(c: Ctx): Screen {
   const prev = h('button', { class: 'mr-iconbtn', type: 'button', 'aria-label': 'Previous fighter', onclick: cycle(-1) }); prev.append(frag(ICON.prev));
   const next = h('button', { class: 'mr-iconbtn', type: 'button', 'aria-label': 'Next fighter', onclick: cycle(1) }); next.append(frag(ICON.next));
   n.autoBtn.addEventListener('click', () => { auto = !auto; if (auto) c.setFollow(null); c.audio.uiClick(); });
-  const join = h('button', { class: 'mr-slab mr-slab-sm', type: 'button', onclick: () => { c.join(); c.go('lobby'); } }, h('span', { class: 'mr-slab-in' }, frag(ICON.play), h('span', null, 'Join next match')));
+  const joinLabel = h('span', null, 'Join next match');
+  const join = h('button', { class: 'mr-slab mr-slab-sm', type: 'button', onclick: () => { c.join(); c.go('lobby'); } }, h('span', { class: 'mr-slab-in' }, frag(ICON.play), joinLabel));
   const menu = h('button', { class: 'mr-btn', type: 'button', onclick: () => c.go('menu') }, 'Menu');
   const el = h('section', { class: 'mr-screen mr-spec' },
     h('div', { class: 'mr-spec-top mr-panel' }, h('span', { class: 'mr-spec-tag' }, frag(ICON.eye), 'Spectating'), n.match, h('span', { class: 'mr-spec-stat' }, frag(ICON.clock), n.timer), h('span', { class: 'mr-spec-stat' }, frag(ICON.users), n.alive)),
@@ -112,7 +113,9 @@ export function createSpectate(c: Ctx): Screen {
       if (auto && featured !== null) { if (c.follow !== null) c.setFollow(null); }
       else if (id !== c.follow) c.setFollow(id);
       card.set(f);
-      setText(n.match, `Match ${s.matchNumber}`); setText(n.timer, fmtTime(s.time)); setText(n.alive, teamStatus(s) || s.aliveCount + ' alive');
+      join.disabled = c.queued || c.rooms?.canPlay === false;
+      setText(joinLabel, c.queued ? 'Queued for next match' : 'Join next match');
+      setText(n.match, (c.link.offline ? '' : 'Live arena · Online · ') + 'Match ' + s.matchNumber); setText(n.timer, fmtTime(s.time)); setText(n.alive, teamStatus(s) || s.aliveCount + ' alive');
       const ak = auto ? 'on' : 'off';
       if (n.autoBtn.dataset.k !== ak) { n.autoBtn.dataset.k = ak; n.autoBtn.innerHTML = auto ? `${ICON.radio}<span>Auto camera</span>` : `${ICON.eye}<span>Free camera</span>`; n.autoBtn.setAttribute('aria-pressed', String(auto)); }
       toggle(n.autoBtn, 'is-on', auto);
@@ -152,7 +155,7 @@ export function createBroadcast(c: Ctx): Screen {
     update(dt: number, s: MatchSnapshot) {
       feed.update(dt);
       const liveKey = c.link.offline ? 'off' : 'on';
-      if (n.live.dataset.k !== liveKey) { n.live.dataset.k = liveKey; n.live.innerHTML = c.link.offline ? '<i class="mr-dot is-off"></i><span>Offline arena</span>' : '<i class="mr-dot is-live"></i><span>Live</span>'; toggle(n.live, 'is-live', !c.link.offline); }
+      if (n.live.dataset.k !== liveKey) { n.live.dataset.k = liveKey; n.live.innerHTML = c.link.offline ? '<i class="mr-dot is-off"></i><span>Offline arena</span>' : '<i class="mr-dot is-live"></i><span>Live arena · Online</span>'; toggle(n.live, 'is-live', !c.link.offline); }
       setText(n.match, '#' + s.matchNumber); setText(n.alive, String(s.aliveCount)); setText(n.timer, fmtTime(s.time));
       zone.update(s.zone, s.mode === 'apocalypse');
       const id = c.opts.getFeaturedFighter?.() ?? pickInteresting(s);

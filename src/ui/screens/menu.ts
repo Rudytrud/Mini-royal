@@ -21,6 +21,7 @@ export function createMenu(c: Ctx): Screen {
   const plateName = h('b'); const plateLine = h('span');
   const plate = h('button', { class: 'mr-plate', type: 'button', onclick: () => c.go('lobby') }, plateName, plateLine, h('em', null, 'Change fighter'));
 
+  const rooms = c.rooms?.panel();
   const modes = modeCards(c);
   const maps = mapCards(c, refresh);
   const edition = h('b', { class: 'mr-edition' }, 'Christmas Edition');
@@ -30,7 +31,7 @@ export function createMenu(c: Ctx): Screen {
     h('div', { class: 'mr-menu-left' },
       h('img', { class: 'mr-logo', src: 'brand/logo.svg', alt: 'Zero Sum', draggable: 'false' }),
       h('div', { class: 'mr-menu-nav' },
-        maps.el, play, who,
+        rooms?.el, maps.el, play, who,
         h('nav', { class: 'mr-navgrid mr-navtiles', 'aria-label': 'More' },
           nav(ICON.fighter, 'My Fighter', () => c.go('lobby')),
           nav(ICON.eye, 'Watch Live', () => c.go('spectate')),
@@ -61,6 +62,10 @@ export function createMenu(c: Ctx): Screen {
       c.audio.setMusic('menu');
     },
     update(_dt: number, s: MatchSnapshot) {
+      rooms?.update();
+      maps.sync();
+      play.disabled = c.rooms?.canPlay === false;
+      status.hidden = !!c.rooms && c.profile.online && c.rooms.arena.status !== 'online';
       const st = arenaStatus(c.link, s);
       const key = st.parts.join('|');
       if (key === lastStatus) return;

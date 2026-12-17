@@ -32,6 +32,7 @@ export interface Settings {
   bindings: Record<Action, string>;
 }
 export interface Profile {
+  online: boolean;
   map: MapId;
   name: string;
   cosmetics: Cosmetics;
@@ -64,6 +65,7 @@ export function loadProfile(): Profile {
   const p = load<Profile>(PKEY);
   const c = p.cosmetics;
   return {
+    online: p.online === true,
     map: resolveMap(p.map),
     name: sanitizeName(p.name || '') || guestName(),
     cosmetics: {

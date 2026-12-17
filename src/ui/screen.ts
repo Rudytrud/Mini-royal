@@ -7,6 +7,7 @@ import type { ScreenId, UIOptions } from './types';
 
 export interface Ctx {
   link: ArenaLink;
+  rooms?: import('./rooms').Rooms;
   gameMode: GameMode;
   opts: UIOptions;
   settings: Settings;
@@ -35,7 +36,7 @@ export interface Screen {
 
 /** Honest arena status pieces from the snapshot only. */
 export function arenaStatus(link: ArenaLink, s: MatchSnapshot): { live: boolean; parts: string[] } {
-  const parts: string[] = [link.offline ? 'Offline arena' : 'Live arena'];
+  const parts: string[] = [link.offline ? 'Offline arena' : 'Live arena · Online'];
   const n = `Match ${s.matchNumber}`;
   switch (s.phase) {
     case 'lobby': parts.push(`${n} starts in ${Math.ceil(s.phaseTime)}s`); break;

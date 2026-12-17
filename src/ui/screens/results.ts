@@ -63,6 +63,7 @@ export function createResults(c: Ctx): Screen {
     } else {
       winBox.append(h('div', { class: 'mr-res-kicker' }, h('span', null, `Match ${s.matchNumber}`)), h('h1', { class: 'mr-res-name' }, 'Match over'), h('p', { class: 'mr-dim' }, 'Waiting for the final result.'));
     }
+    if (!c.link.offline) winBox.append(h('p', { class: 'mr-dim' }, 'Live arena · Online'));
     const me = fighterById(s, c.link.localFighterId);
     mine.innerHTML = '';
     if (me) {
@@ -92,7 +93,7 @@ export function createResults(c: Ctx): Screen {
       g.fillStyle = '#fff'; g.font = '800 110px "Barlow Condensed"'; g.fillText(winnerName(s, w.name), 60, 440);
       g.fillStyle = '#E2E8F0'; g.font = '600 34px Barlow';
       g.fillText(`${fighterMeta(w.cosmetics.character).name} · ${w.owner === 'human' ? 'Human' : 'AI fighter'} · ${w.kills} eliminations · survived ${fmtTime(survived(w, s))}`, 60, 510);
-      g.fillStyle = '#94A3B8'; g.font = '500 24px Barlow'; g.fillText(c.link.offline ? 'Offline arena result' : 'Arena result', 60, 570);
+      g.fillStyle = '#94A3B8'; g.font = '500 24px Barlow'; g.fillText(c.link.offline ? 'Offline arena result' : 'Live arena · Online', 60, 570);
       const a = document.createElement('a'); a.download = `zero-sum-match-${s.matchNumber}.png`; a.href = cv.toDataURL('image/png'); a.click();
     };
     logo.src = 'brand/logo.svg';

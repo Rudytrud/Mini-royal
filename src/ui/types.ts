@@ -14,8 +14,9 @@ export interface FighterPreviewHandle {
 export interface UIOptions {
   /** Element the UI mounts into. Should sit above the WebGL canvas (position: relative/fixed, full-viewport). */
   root: HTMLElement;
-  /** Match connection (local offline arena now, server later). */
+  /** Match connection. Previews may supply just the base ArenaLink. */
   link: ArenaLink;
+  arena?: import('../net/switch').SwitchableArena;
   onGameMode?: (mode: GameMode) => void;
   /** Screen pixel (clientX/Y) → ground point on the island, or null. Used for mouse aim and camera-relative WASD. */
   screenToGround: (px: number, py: number) => Vec2 | null;

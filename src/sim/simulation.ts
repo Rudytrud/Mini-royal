@@ -52,6 +52,7 @@ interface Runtime {
   hold: FighterInput; // continuous part of the last manual input (move/aim/fire)
   lastSeq: number;
   lastInputAt: number;
+  disconnectedAt?: number;
   autoTakeover: boolean;
   controlCd: number;
   interactCd: number;
@@ -210,6 +211,15 @@ export class Simulation {
     if (mode === 'ai') r.brain.reset();
     return true;
   }
+  setConnected(id: number, connected: boolean) {
+    const r = this.rt[id];
+    r.disconnectedAt = connected ? undefined : this.clock;
+    if (connected) {
+      r.lastInputAt = this.time;
+      if (r.autoTakeover) this.setControl(id, 'manual', true);
+    }
+  }
+
   /** mark a fighter's client as gone: AI takes over immediately (leave) */
   release(fighterId: number) {
     const f = this.fighters[fighterId]; if (!f) return;
@@ -250,7 +260,9 @@ export class Simulation {
       const f = this.fighters[i], r = this.rt[i];
       r.controlCd = Math.max(0, r.controlCd - dt); r.interactCd = Math.max(0, r.interactCd - dt); r.emptyCd = Math.max(0, r.emptyCd - dt);
       if (!f.alive) { inputs.push(EMPTY_INPUT); continue; }
-      if (f.control === 'manual' && f.owner === 'human' && this.time - r.lastInputAt > SIM.disconnectTimeout) {
+      // Battle time is frozen during flight, but a lost connection still times out.
+      const idle = r.disconnectedAt === undefined ? this.time - r.lastInputAt : this.clock - r.disconnectedAt;
+      if (f.control === 'manual' && f.owner === 'human' && idle > SIM.disconnectTimeout) {
         f.control = 'ai'; r.autoTakeover = true; r.brain.reset();
       }
       if (f.control === 'ai' && f.drop !== 'landed') { inputs.push(EMPTY_INPUT); continue; }

@@ -79,8 +79,15 @@ export class MatchController {
     this.clients.delete(clientId);
   }
   /** connection dropped (may reconnect): AI takes over after SIM.disconnectTimeout via missing inputs */
-  disconnect(clientId: string) { const c = this.clients.get(clientId); if (c) c.connected = false; }
-  reconnect(clientId: string) { const c = this.clients.get(clientId); if (c) c.connected = true; }
+  disconnect(clientId: string) { this.setConnected(clientId, false); }
+  reconnect(clientId: string) { this.setConnected(clientId, true); }
+  private setConnected(clientId: string, connected: boolean) {
+    const c = this.clients.get(clientId);
+    if (!c) return;
+    c.connected = connected;
+    const id = this.fighterOf(clientId);
+    if (id !== null) this.sim!.setConnected(id, connected);
+  }
   /** fighter id of this client in the current match, else null (queued / spectating) */
   fighterOf(clientId: string): number | null {
     const c = this.clients.get(clientId);

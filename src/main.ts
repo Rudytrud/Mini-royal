@@ -1,7 +1,7 @@
 import { loadProfile } from './ui/store';
 import { winter, setMap, currentMap, onMapChange } from './shared/theme';
 import { createSnow } from './render/fx/snow';
-// Game entry: wires the local arena (authoritative sim in a Worker), renderer modules and UI.
+// Game entry: wires the selected arena, renderer modules and UI.
 // index.html → mode 'game'; broadcast.html → mode 'broadcast' (16:9 auto-directed capture view).
 import * as THREE from 'three';
 import { createRenderContext, detectQuality } from './render/core';
@@ -9,7 +9,7 @@ import { createWorld, replaceWorld } from './render/world/index';
 import { createActors } from './render/actors/index';
 import { createGameCamera } from './render/camera';
 import { createDirector } from './render/director';
-import { createLocalArena } from './net/local';
+import { SwitchableArena } from './net/switch';
 import { createUI } from './ui/index';
 import { mountFighterPreview } from './fighter-preview';
 import { surfaceY } from './shared/map';
@@ -32,10 +32,8 @@ export async function boot(mode: 'game' | 'broadcast') {
 
   setLoad(0.1, 'Starting arena');
   setMap(loadProfile().map);
-  const link = createLocalArena();
+  const link = new SwitchableArena(currentMap());
   let awaitingMap = true;
-  link.selectMap(currentMap());
-
   setLoad(0.25, 'Building island');
   let world = await createWorld(ctx);
   setLoad(0.65, 'Suiting up fighters');
@@ -56,7 +54,8 @@ export async function boot(mode: 'game' | 'broadcast') {
   link.onEvents((ev, snap) => {
     // Ignore in-flight ticks from before a local selection. Once acknowledged,
     // use the arena's map for spectators and broadcast as well as players.
-    if (snap.map === currentMap()) awaitingMap = false;
+    if (!link.offline) setMap(snap.map);
+    else if (snap.map === currentMap()) awaitingMap = false;
     else if (!awaitingMap) setMap(snap.map);
     if (ev.length) pendingEvents.push(...ev);
     tickNo++;
@@ -86,8 +85,18 @@ export async function boot(mode: 'game' | 'broadcast') {
   let lastLocal: number | null = -2;
   const crateOpen = new Set<number>();
   const focus = new THREE.Vector3();
+  link.onReset(() => {
+    buf.length = pendingEvents.length = 0;
+    tickNo = renderT = 0;
+    awaitingMap = link.offline;
+    followId = null;
+    director.events([{ t: 'phase', phase: 'lobby' }]);
+    for (const id of crateOpen) world.setCrateOpen(id, false);
+    crateOpen.clear();
+  });
+
   onMapChange(id => {
-    if (link.latest().map !== id || awaitingMap) {
+    if (link.offline && (link.latest().map !== id || awaitingMap)) {
       awaitingMap = true;
       link.selectMap(id);
     }
@@ -145,7 +154,7 @@ export async function boot(mode: 'game' | 'broadcast') {
   const asked = new URLSearchParams(location.search).get('screen');
   const ui = createUI({
     root: document.getElementById('ui')!,
-    link,
+    link, arena: link,
     onGameMode: (mode) => link.selectMode(mode),
     mode,
     initialScreen: mode === 'game' && asked === 'spectate' ? 'spectate' : undefined,

@@ -91,9 +91,10 @@ export function createLobby(c: Ctx): Screen {
   const requeue = h('input', { type: 'checkbox' }) as HTMLInputElement;
   requeue.addEventListener('change', () => { p.autoRequeue = requeue.checked; c.saveProfile(); });
 
+  const rooms = c.rooms?.panel();
   const modes = modeCards(c);
   const maps = mapCards(c, () => { preview?.update(p.cosmetics); render(); });
-  const config = h('div', { class: 'mr-lobby-config mr-panel' }, maps.el, modes.el,
+  const config = h('div', { class: 'mr-lobby-config mr-panel' }, rooms?.el, maps.el, modes.el,
     plate,
     h('div', { class: 'mr-field' }, h('span', null, 'Control mode'), ctrl, ctrlHint),
     h('div', { class: 'mr-field' }, h('span', null, 'AI personality'), persona, personaDesc),
@@ -155,6 +156,10 @@ export function createLobby(c: Ctx): Screen {
       c.audio.setMusic('menu');
     },
     update(_dt: number, s: MatchSnapshot) {
+      rooms?.update();
+      maps.sync();
+      enter.disabled = c.rooms?.canPlay === false;
+      if (enter.classList.contains('is-queued') !== c.queued) render();
       const inLobby = s.phase === 'lobby';
       const k = `${s.phase}|${Math.ceil(s.phaseTime)}|${s.humanCount}|${s.aliveCount}|${c.queued}`;
       if (k === lastKey) return; lastKey = k;
