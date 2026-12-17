@@ -1,4 +1,5 @@
 // Persisted local settings + guest profile (localStorage). Not a server profile.
+import { resolveMap, type MapId } from '../shared/theme';
 import type { Quality } from '../render/contracts';
 import type { Cosmetics, ControlMode, Personality } from '../shared/types';
 import { CHARACTER_IDS, PERSONALITIES } from '../shared/types';
@@ -31,6 +32,7 @@ export interface Settings {
   bindings: Record<Action, string>;
 }
 export interface Profile {
+  map: MapId;
   name: string;
   cosmetics: Cosmetics;
   personality: Personality;
@@ -62,6 +64,7 @@ export function loadProfile(): Profile {
   const p = load<Profile>(PKEY);
   const c = p.cosmetics;
   return {
+    map: resolveMap(p.map),
     name: sanitizeName(p.name || '') || guestName(),
     cosmetics: {
       character: c && CHARACTER_IDS.includes(c.character) ? c.character : 'ranger',

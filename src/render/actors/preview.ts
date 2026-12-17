@@ -87,11 +87,11 @@ function mkFighter(id: number, character: CharacterId, x: number, z: number, opt
     pos: { x, z }, vel: { x: 0, z: 0 }, facing: Math.PI / 2, aim: Math.PI / 2, hp: 100, armor: 50, alive: true,
     weapons: [{ kind: 'rifle', rarity: 'epic', mag: 30 }, null], activeSlot: 0, ammo: { light: 60, shells: 10, medium: 90 }, medkits: 1, shields: 1,
     kills: 0, damageDealt: 0, placement: 0, eliminatedAt: -1, reloadT: 0, fireCooldown: 0, dodgeT: 0, dodgeCooldown: 0, healT: 0, healKind: null,
-    spawnProtectT: 0, hitFlashT: 0, anim: 'idle', inBuilding: -1, ...opts,
+    y: 0, vy: 0, drop: 'landed', spawnProtectT: 0, hitFlashT: 0, anim: 'idle', inBuilding: -1, ...opts,
   } as FighterState;
 }
 function mkSnap(fighters: FighterState[], loot: LootItem[], zone: MatchSnapshot['zone'], time: number): MatchSnapshot {
-  return { mode: 'solo', winnerTeam: null, matchNumber: 1, phase: 'battle', phaseTime: 0, time, fighters, loot, openedCrates: [], zone, aliveCount: fighters.filter((f) => f.alive).length, humanCount: 1, winner: null };
+  return { map: 'winter', flight: null, mode: 'solo', winnerTeam: null, matchNumber: 1, phase: 'battle', phaseTime: 0, time, fighters, loot, openedCrates: [], zone, aliveCount: fighters.filter((f) => f.alive).length, humanCount: 1, winner: null };
 }
 const clone = (s: MatchSnapshot): MatchSnapshot => JSON.parse(JSON.stringify(s));
 

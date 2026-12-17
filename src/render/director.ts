@@ -37,11 +37,13 @@ export function createDirector(cfg: Partial<DirectorConfig> = {}): Director {
   function score(snap: MatchSnapshot, id: number): number {
     const f = snap.fighters.find((x) => x.id === id);
     if (!f || !f.alive) return -1;
+    if (f.drop === 'ship') return 0;
+    if (f.drop !== 'landed') return 5;
     let s = (heat.get(id) ?? 0);
     // nearby opponents (potential fights)
     let near = 0;
     for (const o of snap.fighters) {
-      if (!o.alive || o.id === id) continue;
+      if (!o.alive || o.drop !== 'landed' || o.id === id) continue;
       const d = Math.hypot(o.pos.x - f.pos.x, o.pos.z - f.pos.z);
       if (d < 30) near += 1 - d / 30;
     }
@@ -85,6 +87,17 @@ export function createDirector(cfg: Partial<DirectorConfig> = {}): Director {
         const kf = nextAfterLinger !== null ? snap.fighters.find((f) => f.id === nextAfterLinger && f.alive) : undefined;
         if (kf) { current = kf.id; held = 0; reason = 'following the eliminator'; return current; }
         current = null;
+      }
+      // Stay aboard for the opening shot, then follow a fresh jump through landing.
+      if (snap.phase === 'deploy' && current !== null && reason !== 'manual') {
+        const f = snap.fighters[current];
+        if (f?.drop === 'ship') {
+          if ((snap.flight?.elapsed ?? 0) < 3) return current;
+          const jumper = snap.fighters.find(o => o.drop === 'freefall' && o.y > 60);
+          if (jumper) { current = jumper.id; held = 0; reason = 'jump'; }
+          return current;
+        }
+        if (f?.alive && f.drop !== 'landed') return current;
       }
       const curScore = current !== null ? score(snap, current) : -1;
       let best: number | null = null, bestS = -1;

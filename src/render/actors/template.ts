@@ -6,6 +6,7 @@ import { HORDE_TINT, type CharacterId } from '../../shared/types';
 import type { BaseAssets } from './assets';
 import { FIGHTER_BY_ID, buildBackpack, type Slot } from './fighters';
 import { Kit, setDarkTint } from './kit';
+import { currentMap, onMapChange } from '../../shared/theme';
 import { paintTexture } from './paint';
 
 /** Proportion tweaks applied to every fighter (same rig → same collision/scale for all). */
@@ -66,6 +67,19 @@ const SLOT_MATCH: Record<Slot, (n: string) => boolean> = {
 
 const cache = new Map<string, THREE.Object3D>();
 
+// Instances share the template geometry and atlas. Keep only the current island's set.
+onMapChange(() => {
+  for (const template of cache.values()) template.traverse(o => {
+    if (!(o instanceof THREE.SkinnedMesh)) return;
+    o.geometry.dispose();
+    if (o.name === 'body') {
+      o.material.map?.dispose();
+      o.material.dispose();
+    }
+  });
+  cache.clear();
+});
+
 function buildAtlas(texs: THREE.Texture[]): THREE.Texture {
   const S = 256, c = document.createElement('canvas'); c.width = S * 3; c.height = S * 2;
   const g = c.getContext('2d')!;
@@ -81,7 +95,7 @@ function buildAtlas(texs: THREE.Texture[]): THREE.Texture {
 export function templateKey(id: CharacterId, tint: number, backpack: number) {
   const def = FIGHTER_BY_ID[id];
   const variant = tint === HORDE_TINT && def.infected ? HORDE_TINT : ((tint % def.tints.length) + def.tints.length) % def.tints.length;
-  return `${id}|${variant}|${Math.max(0, Math.min(3, backpack | 0))}`;
+  return `${id}|${variant}|${Math.max(0, Math.min(3, backpack | 0))}|${currentMap()}`;
 }
 
 export function getTemplate(assets: BaseAssets, id: CharacterId, tintIdx: number, backpack: number): THREE.Object3D {

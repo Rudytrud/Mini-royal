@@ -46,6 +46,7 @@ export function createSnow(ctx: RenderContext) {
   ctx.scene.add(flakes);
   let intensity = 0;
   return {
+    dispose() { flakes.removeFromParent(); geometry.dispose(); material.dispose(); },
     setWhiteout(on: boolean) { intensity = on ? 1 : 0; },
     update(dt: number, focus: THREE.Vector3) {
       const storm = uniforms.storm;

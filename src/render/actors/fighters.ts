@@ -1,4 +1,4 @@
-import { winter } from '../../shared/theme';
+import { winter, onMapChange } from '../../shared/theme';
 // The six original Mini Royale fighters, built on the shared KayKit rig:
 // base body parts are mixed across the five CC0 bases, repainted per outfit tint, and dressed
 // with original procedural costume parts parented to bones (see kit.ts).
@@ -90,7 +90,7 @@ function frogEye(k: Kit, x: number, y: number, z: number, skin: number, white: n
 }
 
 // ------------------------------------------------------------------ the roster
-export const FIGHTERS: FighterDef[] = [
+export let FIGHTERS: FighterDef[] = [
   {
     id: 'ranger', label: 'Ranger', accent: 0x5fbf3a, shoulders: 1.2, dark: [0.2, 0.28, 0x2c3324], build: [1.06, 1.02],
     mix: { Head: 'Knight', Body: 'Knight', Arm: 'Knight', Leg: 'Knight' },
@@ -592,12 +592,21 @@ function addHorde(f: FighterDef) {
   };
 }
 
-for (const f of FIGHTERS) {
-  if (winter) holidayOutfit(f);
-  if (f.id === 'ranger' || f.id === 'rogue') addHorde(f);
-}
+const originals = FIGHTERS;
+const festive = originals.map(base => {
+  const f = { ...base };
+  holidayOutfit(f);
+  return f;
+});
+for (const f of [...originals, ...festive]) if (f.id === 'ranger' || f.id === 'rogue') addHorde(f);
 
-export const FIGHTER_BY_ID = Object.fromEntries(FIGHTERS.map((f) => [f.id, f])) as Record<CharacterId, FighterDef>;
+export const FIGHTER_BY_ID = {} as Record<CharacterId, FighterDef>;
+function selectOutfits() {
+  FIGHTERS = winter ? festive : originals;
+  for (const f of FIGHTERS) FIGHTER_BY_ID[f.id] = f;
+}
+selectOutfits();
+onMapChange(selectOutfits);
 
 /** backpacks: 0 none, 1 compact daypack, 2 large expedition pack with bedroll, 3 tactical radio pack */
 export function buildBackpack(k: Kit, kind: number, main: number, trim: number) {

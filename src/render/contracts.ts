@@ -53,7 +53,7 @@ export interface ArenaLink {
   readonly localFighterId: number | null;
   latest(): MatchSnapshot;
   /** queue for the next match with a fighter config (guest allowed) */
-  join(cfg: { name: string; cosmetics: Cosmetics; personality: Personality; control: ControlMode }): void;
+  join(cfg: { map?: import('../shared/theme').MapId; name: string; cosmetics: Cosmetics; personality: Personality; control: ControlMode }): void;
   leave(): void;
   sendInput(input: FighterInput): void;
   setControl(mode: ControlMode): void;

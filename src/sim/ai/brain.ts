@@ -101,7 +101,7 @@ export class Brain {
     const me = world.self;
     let prey: FighterState | undefined, nearest = Infinity;
     for (const o of world.fighters) {
-      if (!o.alive || o.teamId === me.teamId) continue;
+      if (!o.alive || o.drop !== 'landed' || o.teamId === me.teamId) continue;
       const d = dist(me.pos, o.pos);
       if (d < nearest) { nearest = d; prey = o; }
     }
@@ -110,7 +110,7 @@ export class Brain {
     const direct = prey && getNav().lineWalkable(me.pos.x, me.pos.z, prey.pos.x, prey.pos.z);
     const dir = prey && !direct ? this.follow(me, prey.pos, world.paths) : null;
     return {
-      seq: ++this.seq, moveX: dir?.x ?? dx / (nearest || 1), moveZ: dir?.z ?? dz / (nearest || 1),
+      jump: false, seq: ++this.seq, moveX: dir?.x ?? dx / (nearest || 1), moveZ: dir?.z ?? dz / (nearest || 1),
       aim: Math.atan2(dz, dx), fire: nearest <= BALANCE.apocalypse.biteRange + 0.4,
       reload: false, dodge: false, interact: false, heal: false, shield: false, switchSlot: -1,
     };
@@ -138,7 +138,7 @@ export class Brain {
     const me = world.self;
     this.visible.length = 0;
     for (const o of world.fighters) {
-      if (o.teamId === me.teamId || !o.alive) continue;
+      if (o.teamId === me.teamId || !o.alive || o.drop !== 'landed') continue;
       if (!this.canSee(me, o)) { const m = this.mem.get(o.id); if (m) m.visible = false; continue; }
       this.see(o, world.time);
       this.visible.push(o.id);
@@ -155,7 +155,7 @@ export class Brain {
   }
   private refreshTarget(world: AiWorld) {
     const o = world.fighters[this.target];
-    if (!o || !o.alive) { this.target = -1; return; }
+    if (!o || !o.alive || o.drop !== 'landed') { this.target = -1; return; }
     if (this.canSee(world.self, o)) this.see(o, world.time);
     else { const m = this.mem.get(o.id); if (m) m.visible = false; }
   }
@@ -353,7 +353,7 @@ export class Brain {
     }
     if (world.mode === 'squads' && bestT < 0 && (pick === 'explore' || pick === 'hold' || pick === 'loot')) {
       let x = 0, z = 0, n = 0;
-      for (const ally of world.fighters) if (ally.alive && ally.teamId === me.teamId) {
+      for (const ally of world.fighters) if (ally.alive && ally.drop === 'landed' && ally.teamId === me.teamId) {
         x += ally.pos.x; z += ally.pos.z; n++;
       }
       const center = { x: x / n, z: z / n };
@@ -497,7 +497,7 @@ export class Brain {
   // ---------------------------------------------------------------- execution
   private act(world: AiWorld, dt: number): FighterInput {
     const me = world.self, t = world.time, nav = getNav();
-    const inp: FighterInput = { seq: ++this.seq, moveX: 0, moveZ: 0, aim: this.aimCur, fire: false, reload: false, dodge: false, interact: false, heal: false, shield: false, switchSlot: -1 };
+    const inp: FighterInput = { jump: false, seq: ++this.seq, moveX: 0, moveZ: 0, aim: this.aimCur, fire: false, reload: false, dodge: false, interact: false, heal: false, shield: false, switchSlot: -1 };
     const g = this.goal;
     const tm = this.target >= 0 ? this.mem.get(this.target) : undefined;
     const tf = this.target >= 0 ? world.fighters[this.target] : undefined;
@@ -602,7 +602,7 @@ export class Brain {
         // am I moving toward this door?
         if ((d.x - me.pos.x) * mx + (d.z - me.pos.z) * mz < 0) continue;
         for (const o of world.fighters) {
-          if (o.id === me.id || !o.alive) continue;
+          if (o.id === me.id || !o.alive || o.drop !== 'landed') continue;
           const od = Math.hypot(d.x - o.pos.x, d.z - o.pos.z);
           if (od < 1.4 && od < dm - 0.2) { yieldNow = true; break; }
         }
@@ -656,7 +656,7 @@ export class Brain {
     if (mx !== 0 || mz !== 0) {
       let ax = 0, az = 0;
       for (const o of world.fighters) {
-        if (o.id === me.id || !o.alive) continue;
+        if (o.id === me.id || !o.alive || o.drop !== 'landed') continue;
         const dx = me.pos.x - o.pos.x, dz = me.pos.z - o.pos.z, d2 = dx * dx + dz * dz;
         if (d2 > 2.6 || d2 < 1e-6) continue;
         const d = Math.sqrt(d2); ax += (dx / d) * (1.6 - d); az += (dz / d) * (1.6 - d);

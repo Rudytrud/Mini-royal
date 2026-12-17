@@ -9,6 +9,8 @@ import { loadBaseAssets, type BaseAssets } from './assets';
 import { getTemplate, instantiate, templateKey } from './template';
 import { FighterRig, NATURAL_SPEED } from './rig';
 import { FIGHTER_BY_ID } from './fighters';
+import { currentMap } from '../../shared/theme';
+import { DropView } from '../drop';
 import { LootView } from './loot';
 import { Effects } from '../fx/effects';
 import { ZoneView } from '../fx/zone';
@@ -60,6 +62,7 @@ export async function createActors(ctx: RenderContext): Promise<ActorsView> {
   const assets = await loadBaseAssets();
   const scene = ctx.scene;
   const group = new THREE.Group(); group.name = 'actors'; scene.add(group);
+  const drop = new DropView(group);
   const fx = new Effects({ camera: ctx.camera, renderer: ctx.renderer, quality: ctx.quality });
   // foot rings: one instanced draw for every fighter (green = local player, subtle red = others)
   const ringGeo = new THREE.PlaneGeometry(1, 1); ringGeo.rotateX(-Math.PI / 2);
@@ -76,6 +79,7 @@ export async function createActors(ctx: RenderContext): Promise<ActorsView> {
     measureSpeeds(assets, probe);
   }
 
+  let map = currentMap();
   const active = new Map<number, FighterRig>();
   const free = new Map<string, FighterRig[]>();
   const prevById: (FighterState | undefined)[] = [];
@@ -107,20 +111,31 @@ export async function createActors(ctx: RenderContext): Promise<ActorsView> {
     /** the orchestrator marks the human's fighter (green foot ring); null = spectating */
     setLocalFighter(id) { localId = id; },
     sync(prev, next, alpha) {
+      if (map !== currentMap()) {
+        map = currentMap();
+        for (const rig of active.values()) rig.dispose();
+        for (const list of free.values()) for (const rig of list) rig.dispose();
+        active.clear(); free.clear();
+      }
+      drop.sync(prev, next, alpha);
       prevById.length = 0;
       for (const f of prev.fighters) prevById[f.id] = f;
       seen.clear();
       for (const f of next.fighters) {
+        if (f.drop === 'ship') continue;
         seen.add(f.id);
         let rig = active.get(f.id);
-        const key = templateKey(f.cosmetics.character, f.cosmetics.tint, f.cosmetics.backpack);
-        if (rig && rig.key !== key) { release(rig); active.delete(f.id); rig = undefined; }
+        if (rig && lastSnap !== next && rig.key !== templateKey(f.cosmetics.character, f.cosmetics.tint, f.cosmetics.backpack)) {
+          release(rig); active.delete(f.id); rig = undefined;
+        }
         if (!rig) { rig = acquire(f); active.set(f.id, rig); }
         const p = prevById[f.id] ?? f;
         const a = prev === next ? 1 : alpha;
         const x = p.pos.x + (f.pos.x - p.pos.x) * a, z = p.pos.z + (f.pos.z - p.pos.z) * a;
         const aim = lerpAngle(p.aim, f.aim, a);
-        rig.apply(f, x, surfaceY(x, z), z, aim, f.vel.x, f.vel.z);
+        const y = f.drop === 'landed' ? surfaceY(x, z) : p.y + (f.y - p.y) * a;
+        rig.apply(f, x, y, z, aim, f.vel.x, f.vel.z);
+        if (f.drop === 'chute') drop.canopy(rig.root.position, aim, FIGHTER_BY_ID[f.cosmetics.character].accent);
       }
       for (const [id, rig] of active) if (!seen.has(id)) { release(rig); active.delete(id); }
       loot.set(next.loot);
@@ -182,6 +197,7 @@ export async function createActors(ctx: RenderContext): Promise<ActorsView> {
     },
     update(dt) {
       clock += dt;
+      drop.update(clock);
       const cam = ctx.camera.position;
       for (const rig of active.values()) {
         if (!rig.root.visible) continue;
@@ -195,7 +211,7 @@ export async function createActors(ctx: RenderContext): Promise<ActorsView> {
       }
       let rn = 0;
       for (const rig of active.values()) {
-        if (!rig.root.visible || rig.deadT >= 0 || rn >= 64) continue;
+        if (lastSnap?.fighters[rig.id]?.drop !== 'landed' || !rig.root.visible || rig.deadT >= 0 || rn >= 64) continue;
         const me = rig.id === localId;
         const ally = !me && localId !== null && lastSnap?.fighters[localId]?.teamId === lastSnap?.fighters[rig.id]?.teamId;
         if (rig.label.userData.ally !== ally) {
@@ -214,7 +230,11 @@ export async function createActors(ctx: RenderContext): Promise<ActorsView> {
       fx.update(dt);
       zone.update(dt);
     },
-    fighterPos(id) { const r = active.get(id); return r && r.root.visible ? r.root.position : null; },
+    fighterPos(id) {
+      if (lastSnap?.fighters[id]?.drop === 'ship') return drop.position;
+      const r = active.get(id);
+      return r?.root.visible ? r.root.position : null;
+    },
   };
   return view;
 }

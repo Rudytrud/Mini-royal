@@ -5,15 +5,15 @@ import * as THREE from 'three';
 import type { RenderContext } from '../contracts';
 import { shared } from './uber';
 
-export const SKY = {
+const skyColors = () => ({
   zenith: new THREE.Color(palette.sky.zenith),
   mid: new THREE.Color(palette.sky.mid),
   horizon: new THREE.Color(palette.sky.horizon),
   haze: new THREE.Color(palette.sky.haze),
   sun: new THREE.Color(palette.light.sun),
-};
+});
 
-function skyMaterial(sunTo: THREE.Vector3, clouds: boolean): THREE.ShaderMaterial {
+function skyMaterial(SKY: ReturnType<typeof skyColors>, sunTo: THREE.Vector3, clouds: boolean): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, depthTest: true, fog: false,
     uniforms: {
@@ -57,20 +57,21 @@ function skyMaterial(sunTo: THREE.Vector3, clouds: boolean): THREE.ShaderMateria
 
 export interface SkyRig {
   dome: THREE.Mesh; sun: THREE.DirectionalLight; hemi: THREE.HemisphereLight; fog: THREE.Fog;
-  shadowExtent: number;
+  shadowExtent: number; dispose(): void;
 }
 
 export function buildSky(ctx: RenderContext, parent: THREE.Object3D): SkyRig {
+  const SKY = skyColors();
   const { scene, renderer, quality } = ctx;
   const sunTo = ctx.sunDir.clone().multiplyScalar(-1).normalize(); // direction TO the sun
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(900, 48, 24), skyMaterial(sunTo, true));
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(900, 48, 24), skyMaterial(SKY, sunTo, true));
   dome.name = 'sky'; dome.frustumCulled = false; dome.renderOrder = -10;
   parent.add(dome);
 
   // environment map from the sky (no clouds, cheaper) for reflections / ambient
   const pm = new THREE.PMREMGenerator(renderer);
   const envScene = new THREE.Scene();
-  const envDome = new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), skyMaterial(sunTo, false));
+  const envDome = new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), skyMaterial(SKY, sunTo, false));
   // ground hemisphere tint for the env (warm earth below horizon)
   const ground = new THREE.Mesh(new THREE.CircleGeometry(100, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: palette.light.ground }));
   ground.position.y = -3;
@@ -79,6 +80,8 @@ export function buildSky(ctx: RenderContext, parent: THREE.Object3D): SkyRig {
   scene.environment = rt.texture;
   (scene as any).environmentIntensity = 0.4;
   pm.dispose();
+  envDome.geometry.dispose(); envDome.material.dispose();
+  ground.geometry.dispose(); ground.material.dispose();
 
   const sun = new THREE.DirectionalLight(SKY.sun, palette.light.strength);
   sun.name = 'sun';
@@ -100,5 +103,5 @@ export function buildSky(ctx: RenderContext, parent: THREE.Object3D): SkyRig {
   const fog = new THREE.Fog(SKY.haze.getHex(), 140, 900);
   scene.fog = fog;
   scene.background = SKY.haze.clone();
-  return { dome, sun, hemi, fog, shadowExtent: ext };
+  return { dome, sun, hemi, fog, shadowExtent: ext, dispose() { sun.shadow.dispose(); rt.dispose(); } };
 }

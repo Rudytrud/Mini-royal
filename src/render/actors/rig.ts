@@ -137,6 +137,18 @@ export class FighterRig {
     this.label.visible = f.alive;
   }
 
+  dispose() {
+    this.root.removeFromParent();
+    this.mixer.uncacheRoot(this.model);
+    this.model.traverse(o => {
+      if (!(o instanceof THREE.SkinnedMesh)) return;
+      o.skeleton.dispose();
+      if (o.name !== 'outline') o.material.dispose();
+    });
+    this.label.material.map?.dispose();
+    this.label.material.dispose();
+  }
+
   private setWeapon(kind: WeaponKind | null, rarity: Rarity | null) {
     const key = kind ? kind + rarity : '';
     if (key === this.weaponKey) return;
@@ -160,9 +172,11 @@ export class FighterRig {
   /** apply interpolated state */
   apply(f: FighterState, x: number, y: number, z: number, aimAngle: number, vx: number, vz: number) {
     this.root.position.set(x, y, z);
-    const w = f.weapons[f.activeSlot];
+    if (f.alive) this.label.visible = f.drop === 'landed';
+    this.model.rotation.x = f.drop === 'freefall' ? 1.23 : 0;
+    const w = f.drop === 'landed' ? f.weapons[f.activeSlot] : null;
     this.setWeapon(w ? w.kind : null, w ? w.rarity : null);
-    this.speed = Math.hypot(vx, vz);
+    this.speed = f.drop === 'landed' ? Math.hypot(vx, vz) : 0;
     const anim = f.anim;
     const combat = anim === 'aim' || anim === 'shoot' || anim === 'reload' || anim === 'strafe_l' || anim === 'strafe_r' || anim === 'back' || f.fireCooldown > 0;
     const ang = combat ? aimAngle : this.speed > 0.6 ? Math.atan2(vz, vx) : f.facing;

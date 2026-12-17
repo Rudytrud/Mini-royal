@@ -1,4 +1,4 @@
-import { winter } from '../shared/theme';
+import { winter, onMapChange } from '../shared/theme';
 // Canvas minimap + full island map. Static base (terrain, coast, river, roads, buildings) is rendered
 // once into an offscreen canvas; zone, labels and markers are drawn per frame.
 import { MAP, coastRadius, heightAt } from '../shared/map';
@@ -97,6 +97,7 @@ function buildBase(px: number = PPM): HTMLCanvasElement {
   }
   return c;
 }
+onMapChange(() => { BASE = null; BASES.clear(); });
 export function minimapBase(ppm = PPM) {
   if (ppm === PPM) return (BASE ??= buildBase(PPM));
   let hit = BASES.get(ppm);
@@ -105,6 +106,7 @@ export function minimapBase(ppm = PPM) {
 }
 
 export interface MapDraw {
+  flight?: import('../shared/types').Flight | null;
   center: Vec2;
   span: number; // meters across the canvas
   /** Pixels per meter for the static island plate. Default matches the in-game minimap. */
@@ -146,7 +148,7 @@ export function drawMap(cv: HTMLCanvasElement, d: MapDraw) {
       g.beginPath(); g.arc(sx(z.nextCenter.x), sz(z.nextCenter.z), Math.max(1, z.nextRadius * k), 0, Math.PI * 2); g.stroke();
       g.setLineDash([]);
       // route hint when outside the next zone
-      if (d.me && d.me.alive) {
+      if (d.me && d.me.alive && d.me.drop === 'landed') {
         const dx = d.me.pos.x - z.nextCenter.x, dz = d.me.pos.z - z.nextCenter.z, dist = Math.hypot(dx, dz);
         if (dist > z.nextRadius) {
           const ex = z.nextCenter.x + (dx / dist) * z.nextRadius, ez = z.nextCenter.z + (dz / dist) * z.nextRadius;
@@ -183,14 +185,28 @@ export function drawMap(cv: HTMLCanvasElement, d: MapDraw) {
     }
   }
   if (d.me && d.allies) for (const f of d.allies) {
-    if (!f.alive || f.id === d.me.id || f.teamId !== d.me.teamId) continue;
+    if (!f.alive || f.drop === 'ship' || f.id === d.me.id || f.teamId !== d.me.teamId) continue;
     g.beginPath(); g.arc(sx(f.pos.x), sz(f.pos.z), 5, 0, Math.PI * 2);
     g.fillStyle = '#32ffdb'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#082c39'; g.stroke();
+  }
+  const line = d.flight;
+  if (line && line.elapsed < line.duration) {
+    g.save();
+    g.beginPath(); g.moveTo(sx(line.start.x), sz(line.start.z)); g.lineTo(sx(line.end.x), sz(line.end.z));
+    g.strokeStyle = '#0b1a35'; g.lineWidth = S / 85; g.stroke();
+    g.setLineDash([S / 35, S / 60]); g.strokeStyle = '#fff'; g.lineWidth = S / 150; g.stroke();
+    g.setLineDash([]);
+    g.translate(sx(line.pos.x), sz(line.pos.z));
+    g.rotate(Math.atan2(line.end.z - line.start.z, line.end.x - line.start.x));
+    g.scale(S / 360, S / 360);
+    g.beginPath(); g.moveTo(17, 0); g.lineTo(-10, -13); g.lineTo(-5, 0); g.lineTo(-10, 13); g.closePath();
+    g.lineWidth = 4; g.strokeStyle = '#092341'; g.stroke(); g.fillStyle = '#61faff'; g.fill();
+    g.restore();
   }
   // spectator markers
   if (d.others) {
     for (const f of d.others) {
-      if (!f.alive) continue;
+      if (!f.alive || f.drop === 'ship') continue;
       const x = sx(f.pos.x), y = sz(f.pos.z);
       if (x < -4 || y < -4 || x > W + 4 || y > H + 4) continue;
       const hl = f.id === d.highlight;
@@ -200,7 +216,7 @@ export function drawMap(cv: HTMLCanvasElement, d: MapDraw) {
     }
   }
   // player arrow
-  if (d.me && d.me.alive) {
+  if (d.me && d.me.alive && d.me.drop !== 'ship') {
     const x = sx(d.me.pos.x), y = sz(d.me.pos.z), a = d.me.facing, r = Math.min(14, Math.max(7, S / 22));
     g.save(); g.translate(x, y); g.rotate(a + Math.PI / 2);
     g.beginPath(); g.moveTo(0, -r); g.lineTo(r * 0.7, r * 0.75); g.lineTo(0, r * 0.35); g.lineTo(-r * 0.7, r * 0.75); g.closePath();

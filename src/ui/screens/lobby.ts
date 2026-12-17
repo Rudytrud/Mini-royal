@@ -1,3 +1,4 @@
+import { mapCards } from '../maps';
 import { modeCards } from '../modes';
 // My Fighter / pre-match lobby (brief §11, §22). Simple: pick fighter, cosmetics, name, control, personality, enter.
 import type { MatchSnapshot, Personality } from '../../shared/types';
@@ -20,7 +21,7 @@ export function createLobby(c: Ctx): Screen {
   const cards = FIGHTERS.map((f) => {
     const b = h('button', { class: 'mr-fcard', type: 'button', style: `--fc:${f.color};--fa:${f.accent}`, 'aria-label': f.name,
       onclick: () => { c.audio.uiClick(); p.cosmetics.character = f.id; changed(); } });
-    b.append(frag(portraitSvg(f.id)), h('span', null, f.name));
+    b.append(frag(portraitSvg(f.id)), h('span', null, f.name.split(' · ')[0]));
     return b;
   });
   const roster = h('div', { class: 'mr-roster' }, ...cards);
@@ -91,7 +92,8 @@ export function createLobby(c: Ctx): Screen {
   requeue.addEventListener('change', () => { p.autoRequeue = requeue.checked; c.saveProfile(); });
 
   const modes = modeCards(c);
-  const config = h('div', { class: 'mr-lobby-config mr-panel' }, modes.el,
+  const maps = mapCards(c, () => { preview?.update(p.cosmetics); render(); });
+  const config = h('div', { class: 'mr-lobby-config mr-panel' }, maps.el, modes.el,
     plate,
     h('div', { class: 'mr-field' }, h('span', null, 'Control mode'), ctrl, ctrlHint),
     h('div', { class: 'mr-field' }, h('span', null, 'AI personality'), persona, personaDesc),
@@ -116,10 +118,20 @@ export function createLobby(c: Ctx): Screen {
 
   function render() {
     const m = fighterMeta(p.cosmetics.character);
-    cards.forEach((b, i) => { toggle(b, 'is-sel', FIGHTERS[i].id === m.id); b.setAttribute('aria-pressed', String(FIGHTERS[i].id === m.id)); });
+    cards.forEach((b, i) => {
+      b.setAttribute('aria-label', FIGHTERS[i].name);
+      b.style.setProperty('--fa', FIGHTERS[i].accent);
+      toggle(b, 'is-sel', FIGHTERS[i].id === m.id);
+      b.setAttribute('aria-pressed', String(FIGHTERS[i].id === m.id));
+    });
     setText(fName, m.name); setText(fLine, m.line);
     el.style.setProperty('--fc', m.color); el.style.setProperty('--fa', m.accent);
-    tints.forEach((b, i) => toggle(b, 'is-sel', i === p.cosmetics.tint));
+    tints.forEach((b, i) => {
+      toggle(b, 'is-sel', i === p.cosmetics.tint);
+      b.title = TINTS[i].name;
+      b.setAttribute('aria-label', 'Outfit: ' + b.title);
+      b.style.setProperty('--sw', TINTS[i].swatch);
+    });
     setText(tintName, TINTS[p.cosmetics.tint]?.name ?? ''); setText(bpName, BACKPACKS[p.cosmetics.backpack] ?? 'None');
     setText(ctrlHint, p.control === 'ai' ? 'AI plays your fighter. Take over any time in the match.' : 'You play. Hand over to AI any time in the match.');
     ctrl.querySelectorAll<HTMLElement>('.mr-ctile').forEach((b) => { const on = b.dataset.v === p.control; toggle(b, 'is-sel', on); b.setAttribute('aria-checked', String(on)); });
@@ -136,7 +148,7 @@ export function createLobby(c: Ctx): Screen {
   return {
     el,
     enter() {
-      modes.sync();
+      modes.sync(); maps.sync();
       render();
       if (!preview) preview = (c.opts.mountFighterPreview ?? mountPlaceholder)(previewEl, p.cosmetics);
       else preview.update(p.cosmetics);

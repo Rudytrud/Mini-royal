@@ -1,4 +1,4 @@
-import { winter } from '../../shared/theme';
+import { winter, onMapChange } from '../../shared/theme';
 // Layout (pure data, no rendering) for the countryside between points of interest: field patches,
 // hedgerows, post-and-rail fence runs, small tool sheds, rock clusters and tree/shrub groves.
 // Everything is COSMETIC (no colliders), placed only on open, gently sloped lawn that is clear of
@@ -48,6 +48,7 @@ export function lawnOK(x: number, z: number, clear = 1, hardOnly = false): boole
 }
 
 let cache: { features: LawnFeature[]; fields: LawnField[] } | null = null;
+onMapChange(() => { cache = null; });
 export function lawnLayout(): { features: LawnFeature[]; fields: LawnField[] } {
   if (cache) return cache;
   const rng = new Rng(MAP.seed ^ 0x1a3f5);

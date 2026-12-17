@@ -17,6 +17,7 @@ export const ISLETS: Islet[] = [
 export const ISLET_PINES: [number, number, number][] = [];
 
 export function buildIslets(parent: THREE.Object3D, mat: THREE.Material, shadows: boolean): THREE.Mesh {
+  ISLET_PINES.length = 0;
   const P = new Parts();
   ISLETS.forEach((it, i) => {
     let g: THREE.BufferGeometry = new THREE.IcosahedronGeometry(1, 3);

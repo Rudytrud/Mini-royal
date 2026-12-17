@@ -34,7 +34,7 @@ class FighterCard {
     if (!f) return;
     const m = fighterMeta(f.cosmetics.character);
     const w = f.weapons[f.activeSlot];
-    const k = `${f.id}|${f.control}|${w?.kind}|${w?.rarity}|${f.alive}`;
+    const k = `${m.name}|${f.name}|${f.id}|${f.control}|${w?.kind}|${w?.rarity}|${f.alive}`;
     if (k !== this.key) {
       this.key = k;
       this.el.style.setProperty('--fc', m.color); this.el.style.setProperty('--fa', m.accent);
@@ -121,7 +121,7 @@ export function createSpectate(c: Ctx): Screen {
       if (mapT <= 0) {
         mapT = 1 / 10;
         const focus = c.opts.getMinimapFocus?.() ?? f?.pos ?? s.zone.center;
-        drawMap(cv, { center: focus, span: 170, zone: s.zone, others: s.fighters, highlight: f?.id, labels: 'near' });
+        drawMap(cv, { center: s.phase === 'deploy' ? s.zone.center : focus, span: s.phase === 'deploy' ? 420 : 170, flight: s.flight, zone: s.zone, others: s.fighters, highlight: f?.id, labels: 'near' });
       }
     },
   };
@@ -159,9 +159,9 @@ export function createBroadcast(c: Ctx): Screen {
       const f = fighterById(s, id);
       card.set(f);
       mapT -= dt;
-      if (mapT <= 0) { mapT = 1 / 8; drawMap(cv, { center: { x: 0, z: 0 }, span: 400, zone: s.zone, others: s.fighters, highlight: f?.id, labels: 'none' }); }
+      if (mapT <= 0) { mapT = 1 / 8; drawMap(cv, { center: { x: 0, z: 0 }, span: 420, flight: s.flight, zone: s.zone, others: s.fighters, highlight: f?.id, labels: 'none' }); }
       // phase card + winner banner
-      const ph = s.phase === 'lobby' ? `Next match starts in <b>${Math.ceil(s.phaseTime)}</b>` : s.phase === 'prep' || s.phase === 'deploy' ? 'Fighters deploying' : '';
+      const ph = s.phase === 'lobby' ? `Next match starts in <b>${Math.ceil(s.phaseTime)}</b>` : s.phase === 'prep' ? 'Fighters boarding' : '';
       if (n.phase.dataset.k !== ph) { n.phase.dataset.k = ph; n.phase.innerHTML = ph; toggle(n.phase, 'is-on', !!ph); }
       const done = (s.phase === 'complete' || s.phase === 'results') && s.winner !== null;
       const w = done ? fighterById(s, s.winner) : null;

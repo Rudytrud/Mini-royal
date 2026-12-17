@@ -1,16 +1,18 @@
+import { createFlight, advanceFlight, descend, planDrop } from './drop';
+import { resolveMap, type MapId } from '../shared/theme';
 import { HORDE_TINT, type GameMode } from '../shared/types';
 import { resolveMode } from '../shared/features';
-// Authoritative fixed-step simulation of ONE match (battle phase). Pure TS, no DOM — runs in Node or a Worker.
+// Authoritative fixed-step simulation of ONE match (flight and battle). Pure TS, no DOM — runs in Node or a Worker.
 // Lifecycle (lobby/prep/results...) lives in match.ts.
 import { BALANCE } from '../shared/balance';
-import { MAP, segmentBlocked, insideBuilding } from '../shared/map';
+import { MAP, segmentBlocked, insideBuilding, surfaceY } from '../shared/map';
 import { Rng } from '../shared/rng';
 import type {
   AmmoKind, Cosmetics, ControlMode, FighterInput, FighterState, GameEvent, LootItem, MatchPhase,
   MatchResult, MatchSnapshot, OwnerKind, Personality, Vec2, WeaponInstance, ZoneState,
 } from '../shared/types';
 import { SIM } from './config';
-import { moveDisc, overlapsCollider, terrainOk, rayCircle } from './geom';
+import { moveDisc, rayCircle } from './geom';
 import { LootFactory, generateFloorLoot, crateLoot } from './loot';
 import { Zone } from './zone';
 import { Brain } from './ai/brain';
@@ -42,9 +44,10 @@ export interface RosterEntry {
  */
 export type SimFighterState = FighterState & { swapCandidate: number | null };
 
-export const EMPTY_INPUT: FighterInput = { seq: 0, moveX: 0, moveZ: 0, aim: 0, fire: false, reload: false, dodge: false, interact: false, heal: false, shield: false, switchSlot: -1 };
+export const EMPTY_INPUT: FighterInput = { seq: 0, moveX: 0, moveZ: 0, aim: 0, fire: false, jump: false, reload: false, dodge: false, interact: false, heal: false, shield: false, switchSlot: -1 };
 
 interface Runtime {
+  plan: ReturnType<typeof planDrop>;
   pending: FighterInput | null;
   hold: FighterInput; // continuous part of the last manual input (move/aim/fire)
   lastSeq: number;
@@ -54,7 +57,7 @@ interface Runtime {
   interactCd: number;
   emptyCd: number;
   lastFireAt: number;
-  dropId: number; dropAt: number;
+  dropId: number; dropAt: number; infectAt: number;
   dodgeX: number; dodgeZ: number;
   brain: Brain;
   clientId?: string;
@@ -73,6 +76,10 @@ export interface SimStats {
 function finite(v: unknown, d = 0): number { return typeof v === 'number' && Number.isFinite(v) ? v : d; }
 
 export class Simulation {
+  map: MapId;
+  readonly flight: ReturnType<typeof createFlight>;
+  // Combat timers run during flight. Zone and match limits use battle time.
+  private get clock() { return this.flight.elapsed + this.time; }
   readonly mode: GameMode;
   winnerTeam: number | null = null;
   readonly seed: number;
@@ -98,7 +105,9 @@ export class Simulation {
   private crateOpen = new Set<number>();
   private deathCause = new Map<number, number>();
 
-  constructor(opts: { mode?: GameMode; seed: number; matchNumber: number; roster: RosterEntry[] }) {
+  constructor(opts: { map?: MapId; mode?: GameMode; seed: number; matchNumber: number; roster: RosterEntry[] }) {
+    this.map = resolveMap(opts.map);
+    this.flight = createFlight(opts.seed);
     this.mode = resolveMode(opts.mode);
     this.seed = opts.seed >>> 0;
     this.matchNumber = opts.matchNumber;
@@ -107,29 +116,20 @@ export class Simulation {
     this.fac = new LootFactory(lootRng);
     this.loot = generateFloorLoot(lootRng, this.fac);
     this.zone = new Zone(new Rng(this.seed ^ 0x2545f491), this.mode === 'apocalypse' ? A.firstWait : undefined);
-    const spawnRng = new Rng(this.seed ^ 0x1b873593);
-    const spawns = spawnRng.shuffle(MAP.spawns.slice()).slice(0, opts.roster.length);
     // A caller can also supply an unsorted roster directly, outside MatchController.
     const roster = this.mode === 'solo' ? opts.roster : [...opts.roster].sort((a, b) => Number(b.owner === 'human') - Number(a.owner === 'human'));
     roster.forEach((r, id) => {
       const squad = Math.floor(id / 4);
       const apocalypse = this.mode === 'apocalypse';
       const teamId = this.mode === 'squads' ? squad : apocalypse ? Number(id >= A.survivors) : id;
-      const sp = { ...spawns[(this.mode === 'squads' ? squad : id) % spawns.length] };
-      if (this.mode === 'squads' && id % 4) {
-        const angle = id % 4 * Math.PI * 2 / 3;
-        for (let radius = 2.5; radius >= 1; radius -= 0.25) {
-          const x = sp.x + Math.cos(angle) * radius, z = sp.z + Math.sin(angle) * radius;
-          if (!terrainOk(x, z) || overlapsCollider(x, z, F.radius)) continue;
-          sp.x = x; sp.z = z;
-          break;
-        }
-      }
+      const sp = this.flight.start;
+      const plan = this.mode === 'squads' && id % 4 ? this.rt[id - id % 4].plan : planDrop(this.flight, this.seed, this.mode === 'squads' ? squad : id);
       const sw = BALANCE.loot.startWeapon;
       const weapons: (WeaponInstance | null)[] = new Array(BALANCE.inventory.weaponSlots).fill(null);
       weapons[0] = { kind: sw.kind, rarity: sw.rarity, mag: W[sw.kind].magSize };
       const face = Math.atan2(-sp.z, -sp.x);
       this.fighters.push({
+        drop: 'ship', y: BALANCE.drop.altitude, vy: 0,
         teamId, role: 'fighter', faction: apocalypse ? 'survivor' : null,
         id, name: r.owner === 'human' ? sanitizeName(r.name) : r.name, owner: r.owner, control: r.control,
         personality: r.personality, cosmetics: { ...r.cosmetics },
@@ -138,13 +138,13 @@ export class Simulation {
         ammo: { ...BALANCE.loot.startAmmo }, medkits: 0, shields: 0,
         kills: 0, damageDealt: 0, placement: 0, eliminatedAt: -1,
         reloadT: 0, fireCooldown: 0, dodgeT: 0, dodgeCooldown: 0, healT: 0, healKind: null,
-        spawnProtectT: F.spawnProtect, hitFlashT: 0, anim: 'idle', inBuilding: insideBuilding(sp.x, sp.z),
+        spawnProtectT: 0, hitFlashT: 0, anim: 'idle', inBuilding: insideBuilding(sp.x, sp.z),
         swapCandidate: null,
       } as SimFighterState);
       if (apocalypse && teamId === 1) this.infect(this.fighters[id]);
       this.rt.push({
-        pending: null, hold: { ...EMPTY_INPUT, aim: face }, lastSeq: 0, lastInputAt: 0, autoTakeover: false,
-        controlCd: 0, interactCd: 0, emptyCd: 0, lastFireAt: -10, dropId: -1, dropAt: -10, dodgeX: 0, dodgeZ: 0,
+        plan, pending: null, hold: { ...EMPTY_INPUT, aim: face }, lastSeq: 0, lastInputAt: 0, autoTakeover: false,
+        controlCd: 0, interactCd: 0, emptyCd: 0, lastFireAt: -10, dropId: -1, dropAt: -10, infectAt: Infinity, dodgeX: 0, dodgeZ: 0,
         brain: new Brain(id, r.personality, (this.seed * 31 + id * 7919) >>> 0), clientId: r.clientId,
       });
     });
@@ -187,11 +187,11 @@ export class Simulation {
     const slot = Number.isInteger(input.switchSlot) && input.switchSlot >= 0 && input.switchSlot < BALANCE.inventory.weaponSlots ? input.switchSlot : -1;
     const clean: FighterInput = {
       seq, moveX: mx, moveZ: mz, aim: Number.isFinite(input.aim) ? input.aim : f.aim, fire: !!input.fire,
-      reload: !!input.reload, dodge: !!input.dodge, interact: !!input.interact, heal: !!input.heal, shield: !!input.shield, switchSlot: slot,
+      jump: !!input.jump, reload: !!input.reload, dodge: !!input.dodge, interact: !!input.interact, heal: !!input.heal, shield: !!input.shield, switchSlot: slot,
     };
     const p = r.pending;
     if (p) { // merge: latest continuous state, OR one-shot flags so none are lost within a tick
-      clean.reload ||= p.reload; clean.dodge ||= p.dodge; clean.interact ||= p.interact; clean.heal ||= p.heal; clean.shield ||= p.shield;
+      clean.jump ||= p.jump; clean.reload ||= p.reload; clean.dodge ||= p.dodge; clean.interact ||= p.interact; clean.heal ||= p.heal; clean.shield ||= p.shield;
       if (clean.switchSlot < 0) clean.switchSlot = p.switchSlot;
     }
     r.pending = clean;
@@ -222,14 +222,16 @@ export class Simulation {
     const t0 = now();
     const ev: GameEvent[] = (this.events = []);
     if (this.ended) return ev;
-    this.time += dt;
-    if (this.zone.step(dt)) ev.push({ t: 'zone', stage: this.zone.state.stage, shrinking: this.zone.state.shrinking });
+    const flying = this.flight.elapsed < this.flight.duration;
+    if (flying) advanceFlight(this.flight, dt);
+    else this.time += dt;
+    if (!flying && this.zone.step(dt)) ev.push({ t: 'zone', stage: this.zone.state.stage, shrinking: this.zone.state.shrinking });
     // drop old heard shots
-    while (this.shots.length && this.time - this.shots[0].time > 1.2) this.shots.shift();
+    while (this.shots.length && this.clock - this.shots[0].time > 1.2) this.shots.shift();
 
     if (this.mode === 'apocalypse') {
       for (const f of this.fighters) {
-        if (f.alive || f.faction !== 'survivor' || this.time - f.eliminatedAt + 1e-8 < A.infectDelay) continue;
+        if (f.alive || f.faction !== 'survivor' || this.clock + 1e-8 < this.rt[f.id].infectAt) continue;
         this.infect(f);
         const r = this.rt[f.id];
         r.pending = null;
@@ -242,7 +244,7 @@ export class Simulation {
     const inputs: FighterInput[] = [];
     const ta = now();
     this.world.paths.newTick();
-    this.world.time = this.time;
+    this.world.time = this.clock;
     this.world.loot = this.loot;
     for (let i = 0; i < this.fighters.length; i++) {
       const f = this.fighters[i], r = this.rt[i];
@@ -251,12 +253,13 @@ export class Simulation {
       if (f.control === 'manual' && f.owner === 'human' && this.time - r.lastInputAt > SIM.disconnectTimeout) {
         f.control = 'ai'; r.autoTakeover = true; r.brain.reset();
       }
+      if (f.control === 'ai' && f.drop !== 'landed') { inputs.push(EMPTY_INPUT); continue; }
       if (f.control === 'ai') {
         this.world.self = f;
         inputs.push(r.brain.update(this.world, dt));
       } else {
         const p = r.pending;
-        if (p) { r.hold = { ...p, reload: false, dodge: false, interact: false, heal: false, shield: false, switchSlot: -1 }; r.pending = null; inputs.push(p); }
+        if (p) { r.hold = { ...p, jump: false, reload: false, dodge: false, interact: false, heal: false, shield: false, switchSlot: -1 }; r.pending = null; inputs.push(p); }
         else inputs.push(r.hold);
       }
     }
@@ -269,9 +272,9 @@ export class Simulation {
     // 3. fighter separation
     const fs = this.fighters, minD = F.radius * 2;
     for (let i = 0; i < fs.length; i++) {
-      const a = fs[i]; if (!a.alive) continue;
+      const a = fs[i]; if (!a.alive || a.drop !== 'landed') continue;
       for (let j = i + 1; j < fs.length; j++) {
-        const b = fs[j]; if (!b.alive) continue;
+        const b = fs[j]; if (!b.alive || b.drop !== 'landed') continue;
         const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d2 = dx * dx + dz * dz;
         if (d2 >= minD * minD) continue;
         const d = Math.sqrt(d2) || 0.01, p = (minD - d) / 2, ux = d2 > 0 ? dx / d : 1, uz = d2 > 0 ? dz / d : 0;
@@ -281,10 +284,11 @@ export class Simulation {
 
     // 4. pickups, zone damage, timers
     for (const f of fs) {
-      if (!f.alive) continue;
+      if (!f.alive || f.drop !== 'landed') continue;
+      f.y = surfaceY(f.pos.x, f.pos.z);
       if (f.role !== 'horde') {
         this.autoPickup(f, ev);
-        if (this.zone.outside(f.pos)) this.damage(f, null, this.zone.state.dps * dt, ev, true);
+        if (!flying && this.zone.outside(f.pos)) this.damage(f, null, this.zone.state.dps * dt, ev, true);
         (f as SimFighterState).swapCandidate = this.weaponInReach(f)?.id ?? null;
       }
       f.inBuilding = insideBuilding(f.pos.x, f.pos.z);
@@ -296,7 +300,7 @@ export class Simulation {
     if (this.mode !== 'solo') this.checkTeams(ev);
     if (!this.ended && this.time >= BALANCE.match.hardLimit) this.hardLimit(ev);
     for (const f of fs) { f.anim = this.animOf(f); if (!f.alive) (f as SimFighterState).swapCandidate = null; }
-    for (const e of ev) if (e.t === 'shot') this.shots.push({ time: this.time, shooter: e.shooter, from: e.from, to: e.to });
+    for (const e of ev) if (e.t === 'shot') this.shots.push({ time: this.clock, shooter: e.shooter, from: e.from, to: e.to });
 
     const ms = now() - t0;
     this.stats.ticks++; this.stats.tickMsTotal += ms; if (ms > this.stats.tickMsMax) this.stats.tickMsMax = ms;
@@ -305,6 +309,11 @@ export class Simulation {
   }
 
   private apply(f: FighterState, r: Runtime, inp: FighterInput, dt: number, ev: GameEvent[]) {
+    if (f.drop !== 'landed') {
+      const leader = this.mode === 'squads' && f.id % 4 ? this.fighters[f.id - f.id % 4] : undefined;
+      descend(f, inp, dt, this.flight, r.plan, leader);
+      return;
+    }
     f.fireCooldown = Math.max(0, f.fireCooldown - dt);
     f.dodgeCooldown = Math.max(0, f.dodgeCooldown - dt);
     f.spawnProtectT = Math.max(0, f.spawnProtectT - dt);
@@ -321,7 +330,7 @@ export class Simulation {
       if (inp.fire && f.fireCooldown <= 0) {
         let victim: FighterState | undefined, range: number = A.biteRange;
         for (const o of this.fighters) {
-          if (!o.alive || o.teamId === f.teamId) continue;
+          if (!o.alive || o.drop !== 'landed' || o.teamId === f.teamId) continue;
           const dx = o.pos.x - f.pos.x, dz = o.pos.z - f.pos.z, d = Math.hypot(dx, dz);
           if (d > range || dx * Math.cos(f.aim) + dz * Math.sin(f.aim) < 0) continue;
           if (segmentBlocked(f.pos.x, f.pos.z, o.pos.x, o.pos.z) >= 0) continue;
@@ -329,7 +338,7 @@ export class Simulation {
         }
         if (victim) {
           this.damage(victim, f, A.biteDamage, ev, false);
-          f.fireCooldown = A.biteInterval; r.lastFireAt = this.time;
+          f.fireCooldown = A.biteInterval; r.lastFireAt = this.clock;
         }
       }
       return;
@@ -381,7 +390,7 @@ export class Simulation {
     // fire
     const moving = ml > 0.15 || f.dodgeT > 0;
     if (inp.fire && w && f.dodgeT <= 0 && f.reloadT <= 0 && f.fireCooldown <= 0) {
-      if (w.mag > 0) { this.shoot(f, w, moving, ev); r.lastFireAt = this.time; }
+      if (w.mag > 0) { this.shoot(f, w, moving, ev); r.lastFireAt = this.clock; }
       else {
         if (r.emptyCd <= 0) { ev.push({ t: 'empty', fighter: f.id }); r.emptyCd = 0.6; }
         if (f.ammo[W[w.kind].ammo] > 0) this.startReload(f, w, ev);
@@ -432,7 +441,7 @@ export class Simulation {
       const maxD = wall < 0 ? def.range : wall;
       let hit = -1, hd = maxD;
       for (const o of this.fighters) {
-        if (!o.alive || o.teamId === f.teamId) continue;
+        if (!o.alive || o.drop !== 'landed' || o.teamId === f.teamId) continue;
         const t = rayCircle(ox, oz, ux, uz, hd, o.pos.x, o.pos.z, F.radius);
         if (t < hd) { hd = t; hit = o.id; }
       }
@@ -450,7 +459,7 @@ export class Simulation {
   /** armor absorbs before health (except zone damage, which ignores armor) */
   damage(t: FighterState, src: FighterState | null, amount: number, ev: GameEvent[], zone: boolean): void {
     if (!zone && src && src.teamId === t.teamId && this.mode !== 'solo') return;
-    if (!t.alive || t.hp <= 0 || amount <= 0) return;
+    if (t.drop !== 'landed' || !t.alive || t.hp <= 0 || amount <= 0) return;
     if (!zone && t.spawnProtectT > 0) return;
     let armorDmg = 0;
     if (!(zone && SIM.zoneIgnoresArmor)) { armorDmg = Math.min(t.armor, amount); t.armor -= armorDmg; }
@@ -478,6 +487,7 @@ export class Simulation {
       const cause = this.deathCause.get(v.id) ?? -1; this.deathCause.delete(v.id);
       const killer = cause >= 0 ? this.fighters[cause] : null;
       v.alive = false; v.placement = alive--; v.eliminatedAt = this.time; v.healT = 0; v.healKind = null; v.reloadT = 0; v.vel.x = v.vel.z = 0;
+      if (v.faction === 'survivor') this.rt[v.id].infectAt = this.clock + A.infectDelay;
       if (killer && killer.id !== v.id) killer.kills++;
       const kw = killer ? killer.weapons[killer.activeSlot] : null;
       ev.push({ t: 'elim', victim: v.id, killer: killer && killer.id !== v.id ? killer.id : null, weapon: killer?.role === 'horde' ? 'bite' : killer ? (kw ? kw.kind : 'pistol') : 'zone' });
@@ -579,7 +589,7 @@ export class Simulation {
       const old = f.weapons[slot]!;
       const drop: LootItem = { id: this.fac.id(), kind: 'weapon', pos: { x: best.pos.x, z: best.pos.z }, weapon: { ...old }, amount: 1, fromCrate: false };
       this.loot = this.loot.concat([drop]);
-      r.dropId = drop.id; r.dropAt = this.time;
+      r.dropId = drop.id; r.dropAt = this.clock;
     }
     f.weapons[slot] = wpn; f.activeSlot = slot; f.reloadT = 0; f.fireCooldown = Math.max(f.fireCooldown, SIM.swapDelay);
     ev.push({ t: 'pickup', fighter: f.id, loot: best });
@@ -591,7 +601,7 @@ export class Simulation {
     let best: LootItem | null = null, bd = F.pickupRadius;
     for (const it of this.loot) {
       if (it.kind !== 'weapon' || !it.weapon) continue;
-      if (it.id === r.dropId && this.time - r.dropAt < 0.8) continue; // a double-press must not undo the swap
+      if (it.id === r.dropId && this.clock - r.dropAt < 0.8) continue; // a double-press must not undo the swap
       const d = Math.hypot(it.pos.x - f.pos.x, it.pos.z - f.pos.z);
       if (d <= bd) { bd = d; best = it; }
     }
@@ -605,10 +615,10 @@ export class Simulation {
     if (f.reloadT > 0) return 'reload';
     if (f.healT > 0) return 'heal';
     const r = this.rt[f.id];
-    if (this.time - r.lastFireAt < 0.15) return 'shoot';
+    if (this.clock - r.lastFireAt < 0.15) return 'shoot';
     if (f.hitFlashT > 0.1) return 'hit';
     const sp = Math.hypot(f.vel.x, f.vel.z);
-    if (sp < 0.4) return this.time - r.lastFireAt < 1 ? 'aim' : 'idle';
+    if (sp < 0.4) return this.clock - r.lastFireAt < 1 ? 'aim' : 'idle';
     let rel = Math.atan2(f.vel.z, f.vel.x) - f.facing;
     rel = Math.atan2(Math.sin(rel), Math.cos(rel));
     if (Math.abs(rel) < Math.PI / 4) return 'run';
@@ -620,6 +630,7 @@ export class Simulation {
   snapshot(phase: MatchPhase, phaseTime: number, humanCount: number): MatchSnapshot {
     const z = this.zone.state;
     return {
+      map: this.map, flight: { ...this.flight, pos: { ...this.flight.pos } },
       mode: this.mode, winnerTeam: this.winnerTeam, matchNumber: this.matchNumber, phase, phaseTime, time: this.time,
       fighters: this.fighters.map(copyFighter),
       loot: this.loot, // replaced (never mutated) when it changes — safe to share

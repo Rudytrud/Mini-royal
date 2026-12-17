@@ -1,4 +1,4 @@
-import { palette, winter } from '../../shared/theme';
+import { palette, winter, onMapChange } from '../../shared/theme';
 // Terrain: chunked height-field mesh built from heightAt(), a baked splat atlas (sand/dirt/rock/
 // gravel/cobble/concrete/fields/AO) and a custom MeshStandardMaterial splat shader; plus road
 // ribbons (asphalt with edge/centre lines, dirt tracks with ruts) conforming to the terrain.
@@ -276,7 +276,7 @@ export function grassAt(x: number, z: number): number {
 }
 
 // palette (sRGB hex, converted to linear by THREE.Color)
-export const PAL = {
+const terrainColors = () => ({
   grass1: winter ? palette.snow.drift : palette.snow.shade, grass2: palette.snow.surface, dry: palette.snow.drift, dirt: 0x86705a, sand: 0xdcc28e, wetSand: 0x9c8a66,
   rock: 0xa89d8b, rock2: 0x82786a, gravel: 0x958b7c, cobble: 0x9e917e, concrete: 0x8f8b83,
   meadow: 0x93ad48, clover: 0x47712a, moss: 0x6e8a3a, mortar: 0x5f564b,
@@ -286,7 +286,18 @@ export const PAL = {
     rock: 0x8895aa, rock2: 0x59697a, dirt: 0x816659, gravel: 0x84746b,
     crop: 0xb4c6d6, wheat: 0xede7d9, stubble: 0xc6d2de,
   } : {}),
-};
+});
+export let PAL = terrainColors();
+const fixedPlots = PLOTS.length;
+onMapChange(() => {
+  PAL = terrainColors();
+  PLOTS.length = fixedPlots;
+  if (splatCache) {
+    const { texA, texB, texC, texD } = splatCache;
+    texA.dispose(); texB.dispose(); texC.dispose(); texD.dispose();
+    splatCache = null;
+  }
+});
 
 export function terrainMaterial(q: Quality = 'high'): THREE.MeshStandardMaterial {
   const s = buildSplat();

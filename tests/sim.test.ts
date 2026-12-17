@@ -34,6 +34,12 @@ let seqN = 1;
 function inp(p: Partial<FighterInput>): FighterInput { return { ...EMPTY_INPUT, ...p, seq: seqN++ }; }
 /** freeze everyone except the listed fighters far away so unit checks are isolated */
 function isolate(sim: Simulation, keep: number[]) {
+  sim.flight.elapsed = sim.flight.duration;
+  for (const f of sim.fighters) {
+    f.drop = 'landed';
+    f.pos = { ...MAP.spawns[f.id] };
+    f.spawnProtectT = BALANCE.fighter.spawnProtect;
+  }
   sim.fighters.forEach((f, i) => { if (!keep.includes(i)) { f.alive = false; f.hp = 0; f.placement = 99; } });
 }
 
@@ -217,11 +223,9 @@ console.log('--- unit checks');
     if (p && p.every((q) => !isWater(q.x, q.z))) bridgesOk++;
   }
   check('bridges are walkable river crossings', bridgesOk === MAP.bridges.length, `${bridgesOk}/${MAP.bridges.length}`);
-  // spawns
   const sim = new Simulation({ seed: 21, matchNumber: 1, roster: roster() });
-  const ps = sim.fighters.map((f) => f.pos);
-  let minSep = Infinity; for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) minSep = Math.min(minSep, Math.hypot(ps[i].x - ps[j].x, ps[i].z - ps[j].z));
-  check('32 ground spawns, separated, walkable, equal start kit', ps.length === 32 && minSep >= 14 && ps.every((p) => nav.walkableAt(p.x, p.z) || nav.nearest(p.x, p.z, 1) >= 0) && sim.fighters.every((f) => f.weapons[0]?.kind === 'pistol' && f.ammo.light === BALANCE.loot.startAmmo.light), `min sep ${minSep.toFixed(1)} m`);
+  check('32 aboard with equal start kit', sim.fighters.length === 32 && sim.fighters.every(f =>
+    f.drop === 'ship' && f.weapons[0]?.kind === 'pistol' && f.ammo.light === BALANCE.loot.startAmmo.light));
   // zone centers: inside previous circle, final on walkable land
   let zoneBad = 0;
   for (let s = 1; s <= 60; s++) {
@@ -279,7 +283,7 @@ for (let i = 0; i < guard && completed < MATCHES; i++) {
   for (const e of mc.step()) { evCount[e.t] = (evCount[e.t] ?? 0) + 1; if (e.t === 'pickup' && e.loot.kind === 'weapon') weaponSwaps++; }
   if (i % 20 === 0 && mc.sim && (mc.phase === 'battle' || mc.phase === 'final')) {
     for (const f of mc.sim.fighters) {
-      if (!f.alive) continue;
+      if (!f.alive || f.drop !== 'landed') continue;
       posSamples++;
       if (isWater(f.pos.x, f.pos.z)) inWater++;
       if (Math.hypot(f.vel.x, f.vel.z) > 1 && overlapsCollider(f.pos.x, f.pos.z, BALANCE.fighter.radius + 0.12)) { wallHug++; }

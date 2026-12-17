@@ -1,3 +1,4 @@
+import { mapCards } from '../maps';
 import { winter } from '../../shared/theme';
 import { modeCards } from '../modes';
 // Main menu (brief §21). World stays visible behind; Play is the dominant element.
@@ -21,13 +22,15 @@ export function createMenu(c: Ctx): Screen {
   const plate = h('button', { class: 'mr-plate', type: 'button', onclick: () => c.go('lobby') }, plateName, plateLine, h('em', null, 'Change fighter'));
 
   const modes = modeCards(c);
+  const maps = mapCards(c, refresh);
+  const edition = h('b', { class: 'mr-edition' }, 'Christmas Edition');
 
   const el = h('section', { class: 'mr-screen mr-menu' },
     h('div', { class: 'mr-menu-scrim' }),
     h('div', { class: 'mr-menu-left' },
       h('img', { class: 'mr-logo', src: 'brand/logo.svg', alt: 'Zero Sum', draggable: 'false' }),
       h('div', { class: 'mr-menu-nav' },
-        play, who,
+        maps.el, play, who,
         h('nav', { class: 'mr-navgrid mr-navtiles', 'aria-label': 'More' },
           nav(ICON.fighter, 'My Fighter', () => c.go('lobby')),
           nav(ICON.eye, 'Watch Live', () => c.go('spectate')),
@@ -35,22 +38,26 @@ export function createMenu(c: Ctx): Screen {
           nav(ICON.gear, 'Settings', () => c.openSettings())),
       ),
     ),
-    h('div', { class: 'mr-menu-top' }, winter && h('b', { class: 'mr-edition' }, 'Christmas Edition'), status),
+    h('div', { class: 'mr-menu-top' }, edition, status),
     h('div', { class: 'mr-pedestal mr-menu-pedestal' }), previewEl, plate, modes.el,
   );
 
   let preview: FighterPreviewHandle | void = undefined;
+  function refresh() {
+    edition.hidden = !winter;
+    const m = fighterMeta(c.profile.cosmetics.character);
+    setText(plateName, m.name); setText(plateLine, m.line);
+    setText(who, `Playing as ${c.profile.name}, ${m.name}, ${c.profile.control === 'ai' ? 'autonomous' : 'manual'} control`);
+    if (!preview) preview = (c.opts.mountFighterPreview ?? mountPlaceholder)(previewEl, c.profile.cosmetics);
+    else preview.update(c.profile.cosmetics);
+    el.style.setProperty('--fa', m.accent);
+  }
   let lastStatus = '';
   return {
     el,
     enter() {
       modes.sync();
-      const m = fighterMeta(c.profile.cosmetics.character);
-      setText(plateName, m.name); setText(plateLine, m.line);
-      setText(who, `Playing as ${c.profile.name}, ${m.name}, ${c.profile.control === 'ai' ? 'autonomous' : 'manual'} control`);
-      if (!preview) preview = (c.opts.mountFighterPreview ?? mountPlaceholder)(previewEl, c.profile.cosmetics);
-      else preview.update(c.profile.cosmetics);
-      el.style.setProperty('--fa', m.accent);
+      maps.sync(); refresh();
       c.audio.setMusic('menu');
     },
     update(_dt: number, s: MatchSnapshot) {

@@ -11,7 +11,7 @@ import { h, frag } from './dom';
 import { ICON } from './icons';
 
 export type UIAction = 'map' | 'menu' | 'toggleAI';
-type Pulse = 'reload' | 'dodge' | 'interact' | 'heal' | 'shield';
+type Pulse = 'jump' | 'reload' | 'dodge' | 'interact' | 'heal' | 'shield';
 
 export interface InputOptions {
   link: ArenaLink;
@@ -80,6 +80,11 @@ export class InputController {
     const t = e.target as HTMLElement | null;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.isContentEditable)) return;
     if ((e.target as Element | null)?.closest?.('[data-rebinding]')) return;
+    if (this.active && e.code === 'Space' && this.me(this.o.link.latest())?.drop !== 'landed') {
+      e.preventDefault();
+      if (down && !e.repeat) this.pulse('jump');
+      return;
+    }
     const a = this.actionOf(e.code);
     if (!a) return;
     if (a === 'menu' || a === 'map' || a === 'toggleAI') {
@@ -88,14 +93,14 @@ export class InputController {
     }
     if (!this.active) return;
     if (a === 'dodge') e.preventDefault();
-    if (down) {
+    if (down && !e.repeat) {
       if (!this.keys.has(e.code)) {
         if (a === 'reload' || a === 'dodge' || a === 'interact' || a === 'heal' || a === 'shield') this.pulse(a);
         if (a === 'slot1') this.slot = 0;
         if (a === 'slot2') this.slot = 1;
       }
       this.keys.add(e.code);
-    } else this.keys.delete(e.code);
+    } else if (!down) this.keys.delete(e.code);
   }
   private held(a: Action) { return this.keys.has(this.o.settings().bindings[a]); }
 
@@ -164,7 +169,7 @@ export class InputController {
     this.lastAim = aim;
 
     const inp: FighterInput = {
-      seq: ++this.seq, moveX, moveZ, aim, fire,
+      jump: this.pulses.has('jump'), seq: ++this.seq, moveX, moveZ, aim, fire,
       reload: this.pulses.has('reload'), dodge: this.pulses.has('dodge'), interact: this.pulses.has('interact'),
       heal: this.pulses.has('heal'), shield: this.pulses.has('shield'), switchSlot: this.slot,
     };
@@ -251,7 +256,7 @@ export function assistedTarget(me: FighterState, snap: MatchSnapshot, baseDir: n
   const cone = ((14 + 20 * strength) * Math.PI) / 180;
   let best: FighterState | null = null, bestScore = Infinity;
   for (const f of snap.fighters) {
-    if (!f.alive || f.teamId === me.teamId) continue;
+    if (!f.alive || f.drop !== 'landed' || f.teamId === me.teamId) continue;
     const dx = f.pos.x - me.pos.x, dz = f.pos.z - me.pos.z, d = Math.hypot(dx, dz);
     if (d > range || d < 0.01) continue;
     let da = Math.atan2(dz, dx) - baseDir; da = Math.atan2(Math.sin(da), Math.cos(da));

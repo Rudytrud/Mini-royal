@@ -10,6 +10,7 @@ import type { JoinConfig } from '../sim/match';
 import { getNav } from '../sim/nav';
 
 export type HostCommand =
+  | { t: 'map'; map: import('../shared/theme').MapId }
   | { t: 'join'; cfg: JoinConfig }
   | { t: 'mode'; mode: GameMode }
   | { t: 'leave' }
@@ -47,6 +48,7 @@ export class ArenaHost {
 
   handle(c: HostCommand) {
     switch (c.t) {
+      case 'map': this.mc.selectMap(c.map); break;
       case 'join': this.mc.join(LOCAL, c.cfg); break;
       case 'mode': this.mc.selectMode(resolveMode(c.mode)); break;
       case 'leave': this.mc.leave(LOCAL); break;

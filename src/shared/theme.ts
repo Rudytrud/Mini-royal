@@ -1,5 +1,6 @@
-export type ThemeId = 'classic' | 'winter';
-export const ACTIVE_THEME: ThemeId = 'winter';
+export type MapId = 'winter' | 'classic';
+export type ThemeId = MapId;
+export const resolveMap = (value: unknown): MapId => value === 'classic' ? 'classic' : 'winter';
 
 interface Palette {
   snow: { surface: number; shade: number; drift: number };
@@ -26,5 +27,21 @@ export const palettes: Record<ThemeId, Palette> = {
   },
 };
 
-export const winter = (ACTIVE_THEME as ThemeId) === 'winter';
-export const palette = palettes[ACTIVE_THEME];
+// Live ES bindings for builders. The worker uses resolveMap only, never client state.
+let current: MapId = 'winter';
+export let winter = true;
+export let palette = palettes.winter;
+export const currentMap = () => current;
+const listeners = new Set<(id: MapId) => void>();
+export function onMapChange(fn: (id: MapId) => void) {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+export function setMap(value: unknown) {
+  const id = resolveMap(value);
+  if (id === current) return;
+  current = id;
+  winter = id === 'winter';
+  palette = palettes[id];
+  for (const fn of listeners) fn(id);
+}

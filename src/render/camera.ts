@@ -21,6 +21,7 @@ const SMOOTH: Record<Mode, number> = { player: 0.12, spectate: 0.45, broadcast: 
 export interface GameCameraExt extends GameCamera {
   config: CameraConfig;
   /** optional: aim direction (world radians, atan2(z,x)) for look-ahead; null to disable */
+  setDrop(aboard: boolean, clearance: number): void;
   setAim(angle: number | null): void;
   /** snap immediately (e.g. on match start) */
   snap(): void;
@@ -40,6 +41,7 @@ export function createGameCamera(ctx: RenderContext, cfg: Partial<CameraConfig> 
   const motion = new THREE.Vector3(); // smoothed target velocity
   const ahead = new THREE.Vector3();
   let aim: number | null = null;
+  let aerial = 0, aerialGoal = 0, aboard = false;
   let dist = config.distance, distT = config.distance;
   let orbit = 0;
   let snapNext = true;
@@ -47,7 +49,7 @@ export function createGameCamera(ctx: RenderContext, cfg: Partial<CameraConfig> 
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
   function offset(out: THREE.Vector3, yawExtra = 0) {
-    const p = THREE.MathUtils.degToRad(config.pitchDeg), y = THREE.MathUtils.degToRad(config.yawDeg) + yawExtra;
+    const p = THREE.MathUtils.degToRad(config.pitchDeg + 20 * aerial), y = THREE.MathUtils.degToRad(config.yawDeg) + yawExtra;
     return out.set(Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p)).multiplyScalar(dist);
   }
 
@@ -61,6 +63,10 @@ export function createGameCamera(ctx: RenderContext, cfg: Partial<CameraConfig> 
         if (mode === 'player' || !hasTarget) snapNext = true;
       }
       target.copy(pos); hasTarget = true;
+    },
+    setDrop(ship, clearance) {
+      aboard = ship;
+      aerialGoal = ship ? 0.48 : Math.min(1, Math.max(0, clearance / 24));
     },
     setAim(a) { aim = a; },
     zoom(delta) { distT = THREE.MathUtils.clamp(distT + delta, config.minDistance, config.maxDistance); },
@@ -81,7 +87,8 @@ export function createGameCamera(ctx: RenderContext, cfg: Partial<CameraConfig> 
       ahead.lerp(_goal, 1 - Math.exp(-dt * 2.2));
       _goal.copy(target).add(ahead);
       // critically damped spring toward goal
-      const T = SMOOTH[mode];
+      const T = aerialGoal > 0 ? Math.min(0.14, SMOOTH[mode]) : SMOOTH[mode];
+      aerial += (aerialGoal - aerial) * (snapNext ? 1 : 1 - Math.exp(-dt * 6));
       if (snapNext) { focus.copy(_goal); vel.set(0, 0, 0); snapNext = false; }
       else {
         const w = 2 / T, x = w * dt, exp = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
@@ -91,7 +98,7 @@ export function createGameCamera(ctx: RenderContext, cfg: Partial<CameraConfig> 
         focus.set(_goal.x + (_tmp.x + cx) * exp, _goal.y + (_tmp.y + cy) * exp, _goal.z + (_tmp.z + cz) * exp);
       }
       // zoom easing; menu mode slowly orbits and pulls back a little
-      const dGoal = mode === 'menu' ? Math.min(config.maxDistance, distT + 6) : mode === 'broadcast' ? Math.min(config.maxDistance, distT + 2) : distT;
+      const dGoal = aboard ? 48 : aerialGoal > 0 ? distT + 14 * aerialGoal : mode === 'menu' ? Math.min(config.maxDistance, distT + 6) : mode === 'broadcast' ? Math.min(config.maxDistance, distT + 2) : distT;
       dist += (dGoal - dist) * (1 - Math.exp(-dt * 4));
       if (mode === 'menu') orbit += dt * 0.05;
       offset(_off, orbit);

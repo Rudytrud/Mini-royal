@@ -1,10 +1,11 @@
-import { winter } from './shared/theme';
+import { loadProfile } from './ui/store';
+import { winter, setMap, currentMap, onMapChange } from './shared/theme';
 import { createSnow } from './render/fx/snow';
 // Game entry: wires the local arena (authoritative sim in a Worker), renderer modules and UI.
 // index.html → mode 'game'; broadcast.html → mode 'broadcast' (16:9 auto-directed capture view).
 import * as THREE from 'three';
 import { createRenderContext, detectQuality } from './render/core';
-import { createWorld } from './render/world/index';
+import { createWorld, replaceWorld } from './render/world/index';
 import { createActors } from './render/actors/index';
 import { createGameCamera } from './render/camera';
 import { createDirector } from './render/director';
@@ -30,13 +31,16 @@ export async function boot(mode: 'game' | 'broadcast') {
   const ctx = createRenderContext(app, quality);
 
   setLoad(0.1, 'Starting arena');
+  setMap(loadProfile().map);
   const link = createLocalArena();
+  let awaitingMap = true;
+  link.selectMap(currentMap());
 
   setLoad(0.25, 'Building island');
-  const world = await createWorld(ctx);
+  let world = await createWorld(ctx);
   setLoad(0.65, 'Suiting up fighters');
   const actors = await createActors(ctx);
-  const snow = winter ? createSnow(ctx) : null;
+  let snow = winter ? createSnow(ctx) : null;
   const camera = createGameCamera(ctx);
   const director = createDirector();
   camera.setMode(mode === 'broadcast' ? 'broadcast' : 'menu');
@@ -50,6 +54,10 @@ export async function boot(mode: 'game' | 'broadcast') {
   const buf: { st: number; snap: MatchSnapshot }[] = [];
   let tickNo = 0, renderT = 0;
   link.onEvents((ev, snap) => {
+    // Ignore in-flight ticks from before a local selection. Once acknowledged,
+    // use the arena's map for spectators and broadcast as well as players.
+    if (snap.map === currentMap()) awaitingMap = false;
+    else if (!awaitingMap) setMap(snap.map);
     if (ev.length) pendingEvents.push(...ev);
     tickNo++;
     buf.push({ st: tickNo * TICK, snap });
@@ -78,6 +86,17 @@ export async function boot(mode: 'game' | 'broadcast') {
   let lastLocal: number | null = -2;
   const crateOpen = new Set<number>();
   const focus = new THREE.Vector3();
+  onMapChange(id => {
+    if (link.latest().map !== id || awaitingMap) {
+      awaitingMap = true;
+      link.selectMap(id);
+    }
+    snow?.dispose();
+    world = replaceWorld(ctx, world);
+    snow = winter ? createSnow(ctx) : null;
+    roofFade = -1;
+    crateOpen.clear();
+  });
 
   ctx.onFrame((dt) => {
     const snap = link.latest();
@@ -107,7 +126,9 @@ export async function boot(mode: 'game' | 'broadcast') {
     const p = target !== null ? actors.fighterPos(target) : null;
     if (p) camera.setTarget(p);
     else if (snap.fighters.length === 0) camera.setTarget(focus.set(Math.sin(performance.now() / 20000) * 60, 3, Math.cos(performance.now() / 20000) * 60));
-    if (uiScreen === 'hud' && me?.alive) camera.setAim(me.aim); else camera.setAim(null);
+    const tracked = target === null ? undefined : smp.next.fighters[target];
+    camera.setDrop(tracked?.drop === 'ship', tracked && tracked.drop !== 'landed' && p ? p.y - surfaceY(p.x, p.z) : 0);
+    camera.setAim(uiScreen === 'hud' && me?.alive && me.drop === 'landed' ? me.aim : null);
     camera.update(dt);
 
     // roof fade for the followed fighter
@@ -154,5 +175,5 @@ export async function boot(mode: 'game' | 'broadcast') {
   loader?.classList.add('done');
   setTimeout(() => loader?.remove(), 900);
   window.__ready = true;
-  window.__game = { link, ctx, camera, director, ui, world, actors };
+  window.__game = { link, ctx, camera, director, ui, get world() { return world; }, actors };
 }

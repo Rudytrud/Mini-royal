@@ -1438,3 +1438,41 @@ tr.is-pod3 .mr-rank { background: linear-gradient(180deg, #F5C28E, #D9894A 55%, 
   .mr-plate span { display: block; }
   .mr-menu-top { gap: 5px; }
 }
+
+/* Island selection */
+.mr-lobby-config, .mr-menu-left { touch-action: pan-y; }
+.mr-maps { display: grid; grid-template-columns: auto 1.35fr 1fr; align-items: center; gap: 6px; flex: none; }
+.mr-maps > b { font: italic 800 17px var(--f-disp); text-transform: uppercase; padding-right: 4px; text-shadow: 0 2px 4px #09152d; }
+.mr-maps button { position: relative; display: grid; align-content: center; text-align: left; padding: 7px 10px; border: 2px solid #52769a; border-radius: 9px; color: white; background: linear-gradient(115deg,#14254b,#2d6287); box-shadow: 0 3px #08132b; min-height: 46px; }
+.mr-maps button[data-map=classic] { background: linear-gradient(115deg,#113543,#52672d); }
+.mr-maps strong { font: italic 800 19px/1 var(--f-disp); text-transform: uppercase; }
+.mr-maps small { font-size: 11px; color: #e2ebfa; font-weight: 600; }
+.mr-maps button[aria-pressed=true], .mr-maps button:hover { border-color: var(--gold); }
+.mr-maps button[aria-pressed=true]::after { content: '✓'; position: absolute; top: 3px; right: 6px; color: var(--gold); font-weight: 900; }
+.mr-menu-left { overflow: auto; scrollbar-width: none; padding: 0 4px 8px; }
+.mr-menu-left .mr-logo { flex: none; max-height: 26vh; object-fit: contain; object-position: left; margin-left: 0; max-width: 100%; }
+.mr-plate { max-width: min(28vw, 275px); }
+.mr-plate b { font-size: clamp(17px, 1.65vw, 26px); }
+.mr-fname { text-wrap: balance; font-size: clamp(20px, 2.3vw, 36px); }
+@media (max-height: 560px), (max-width: 900px) {
+  .mr-maps button { padding: 4px 7px; min-height: 40px; }
+  .mr-maps strong, .mr-maps > b { font-size: 15px; }
+  .mr-maps small { font-size: 10px; }
+  .mr-menu-left .mr-logo { max-height: 19vh; }
+  .mr-menu .mr-play-sub { display: none; }
+  .mr-menu-nav { gap: 6px; }
+  .mr-fname { font-size: 17px; }
+}
+
+/* Drop controls leave the left half free for the joystick. */
+.mr-drop { display: none; position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(4vh + var(--safe-b)); padding: 10px 15px; text-align: center; z-index: 4; gap: 6px 14px; align-items: center; }
+.mr-hud.is-pre:not(.is-map) .mr-drop { display: grid; grid-template-columns: 68px auto; }
+.mr-alt-track { background: #06132d; height: 6px; border-radius: 6px; margin-top: 3px; overflow: hidden; }
+.mr-alt-track i { display: block; height: 100%; background: #56ece7; transform-origin: left; }
+.mr-drop b { font: 800 22px var(--f-disp); }
+.mr-drop button { pointer-events: auto; font: italic 900 21px/1 var(--f-disp); padding: 10px 16px; border-radius: 8px; color: #151f35; background: linear-gradient(#ffdf62,#ffb408); box-shadow: 0 3px #a75500; min-width: 164px; }
+.mr-drop button:disabled { color: #cfeef6; background: #264065; box-shadow: none; }
+.mr-drop small { grid-column: 1 / -1; color: #e2ecff; font-size: 13px; font-weight: 700; }
+.mr-hud.is-touch .mr-drop { left: auto; right: calc(18px + var(--safe-r)); bottom: calc(12px + var(--safe-b)); padding: 7px 10px; transform: none; }
+.mr-hud.is-touch .mr-drop button { min-height: 52px; min-width: 130px; }
+.mr-hud.is-pre .mr-hud-bc, .mr-hud.is-pre .mr-vitals, .mr-hud.is-pre .mr-zone, .mr-hud.is-pre .mr-touch .mr-tbtn { display: none !important; }

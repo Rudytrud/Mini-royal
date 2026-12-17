@@ -20,6 +20,7 @@ export class LocalArena implements ArenaLink {
   readonly offline = true;
   private _mode: ArenaMode;
   private opts: LocalArenaOptions;
+  private lastMap: HostCommand | null = null;
   private lastMode: HostCommand | null = null;
   private lastJoin: HostCommand | null = null;
   private lastControl: HostCommand | null = null;
@@ -62,6 +63,7 @@ export class LocalArena implements ArenaLink {
     this.startMain();
     if (this.lastMode) this.host!.handle(this.lastMode);
     if (this.lastJoin) this.host!.handle(this.lastJoin);
+    if (this.lastMap) this.host!.handle(this.lastMap);
     if (this.lastControl) this.host!.handle(this.lastControl);
   }
 
@@ -77,7 +79,11 @@ export class LocalArena implements ArenaLink {
   /** true once the first tick arrived (worker booted) */
   get ready(): boolean { return this.gotFirst; }
 
-  join(cfg: { name: string; cosmetics: Cosmetics; personality: Personality; control: ControlMode }): void { this.send({ t: 'join', cfg }); }
+  join(cfg: { map?: import('../shared/theme').MapId; name: string; cosmetics: Cosmetics; personality: Personality; control: ControlMode }): void { this.send({ t: 'join', cfg }); }
+  selectMap(map: import('../shared/theme').MapId) {
+    this.lastMap = { t: 'map', map };
+    this.send(this.lastMap);
+  }
   selectMode(mode: GameMode) {
     this.lastMode = { t: 'mode', mode };
     this.send(this.lastMode);

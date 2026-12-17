@@ -1,3 +1,4 @@
+import { surfaceY } from '../shared/map';
 import { teamStatus } from './modes';
 // In-match HUD (brief §23): minimal, dark translucent, gold accents. The 3D view dominates.
 import type { ArenaLink } from '../render/contracts';
@@ -81,7 +82,12 @@ export class HUD {
     this.bigWrap = h('div', { class: 'mr-bigmap mr-interactive', onclick: () => this.toggleMap(false) },
       h('div', { class: 'mr-bigmap-inner mr-panel' }, h('div', { class: 'mr-bigmap-head' }, h('h3', { class: 'mr-h3' }, 'Island map'), h('span', null, 'Opponents are not shown')), this.bigMap));
 
-    this.el = h('div', { class: 'mr-screen mr-hud' }, n.vignette, tl, tr, bl, bc, n.banner, n.center, n.hitmark, n.dead, this.bigWrap, input.touchLayer);
+    n.altitude = h('b');
+    n.gauge = h('i');
+    n.jump = h('button', { type: 'button', onclick: () => input.pulse('jump') });
+    n.steer = h('small');
+    n.drop = h('div', { class: 'mr-drop mr-panel' }, h('div', null, n.altitude, h('div', { class: 'mr-alt-track' }, n.gauge)), n.jump, n.steer);
+    this.el = h('div', { class: 'mr-screen mr-hud' }, n.drop, n.vignette, tl, tr, bl, bc, n.banner, n.center, n.hitmark, n.dead, this.bigWrap, input.touchLayer);
     input.interactGate = () => this.gateInteract();
   }
 
@@ -122,22 +128,36 @@ export class HUD {
     setText(n.teams, teamStatus(snap));
     setText(n.alive, String(snap.aliveCount));
     setText(n.kills, String(me?.kills ?? 0));
-    const pre = snap.phase === 'prep' || snap.phase === 'deploy' || snap.phase === 'lobby';
+    const pre = !!me && me.drop !== 'landed';
+    if (pre) {
+      const height = me.drop === 'ship' ? me.y : Math.max(0, me.y - surfaceY(me.pos.x, me.pos.z));
+      const locked = me.drop === 'chute' && height <= BALANCE.drop.autoPull;
+      const disabled = locked || me.control === 'ai' || snap.phase === 'prep';
+      const action = snap.phase === 'prep' ? 'BOARDING' : me.drop === 'ship' ? 'JUMP'
+        : me.drop === 'freefall' ? 'PULL CHUTE' : locked ? 'GLIDING' : 'CUT CHUTE';
+      setText(n.altitude, Math.ceil(height) + ' m');
+      setStyle(n.gauge, 'transform', 'scaleX(' + Math.min(1, height / BALANCE.drop.altitude) + ')');
+      setText(n.jump, (this.touch || disabled ? '' : 'SPACE · ') + action);
+      const button = n.jump as HTMLButtonElement;
+      if (button.disabled !== disabled) button.disabled = disabled;
+      setText(n.steer, me.drop === 'ship' ? Math.ceil(snap.phaseTime) + (snap.phase === 'prep' ? 's to takeoff' : 's to auto-jump')
+        : this.touch ? 'Steer with left stick' : 'WASD to steer');
+    }
     toggle(this.el, 'is-pre', pre);
     toggle(this.el, 'is-dead', !!me && !me.alive);
 
     // zone
     const z = snap.zone;
     this.zone.update(z, snap.mode === 'apocalypse');
-    const outside = !!me && me.alive && me.role !== 'horde' && Math.hypot(me.pos.x - z.center.x, me.pos.z - z.center.z) > z.radius;
+    const outside = !pre && !!me && me.alive && me.role !== 'horde' && Math.hypot(me.pos.x - z.center.x, me.pos.z - z.center.z) > z.radius;
 
     // minimap (≈12 Hz is plenty)
     this.mapT -= dt;
     if (this.mapT <= 0) {
       this.mapT = 1 / 12;
       const focus = me ? me.pos : z.center;
-      drawMap(this.mini, { center: focus, span: 130, zone: z, me, allies: snap.mode === 'solo' ? undefined : snap.fighters, labels: 'near' });
-      if (this.mapOpen) drawMap(this.bigMap, { center: { x: 0, z: 0 }, span: 420, zone: z, me, allies: snap.mode === 'solo' ? undefined : snap.fighters, labels: 'all' });
+      drawMap(this.mini, { center: pre ? z.center : focus, span: pre ? 420 : 130, flight: snap.flight, zone: z, me, allies: snap.mode === 'solo' ? undefined : snap.fighters, labels: 'near' });
+      if (this.mapOpen) drawMap(this.bigMap, { center: { x: 0, z: 0 }, span: 420, flight: snap.flight, zone: z, me, allies: snap.mode === 'solo' ? undefined : snap.fighters, labels: 'all' });
     }
 
     // control
@@ -219,7 +239,7 @@ export class HUD {
 
     // centre / banners
     let center = '', banner = '';
-    if (snap.phase === 'prep' || snap.phase === 'deploy' || snap.phase === 'lobby') center = `<span>${snap.phase === 'deploy' ? 'Deploying' : 'Match starts in'}</span><b>${Math.ceil(snap.phaseTime)}</b>`;
+    if (snap.phase === 'lobby') center = `<span>Match starts in</span><b>${Math.ceil(snap.phaseTime)}</b>`;
     if (outside && snap.mode === 'apocalypse') banner = `${ICON.warn}<span>Whiteout Blizzard · Slowed and taking damage</span>`;
     else if (outside) banner = `${ICON.warn}<span>You are outside the zone. Move to safety.</span>`;
     else if (ai && me?.alive) banner = `${ICON.bot}<span>AI is controlling your fighter. Press ${keyLabel(b.toggleAI)} or tap Manual to take over.</span>`;

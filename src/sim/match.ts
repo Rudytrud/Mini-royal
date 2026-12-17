@@ -1,3 +1,4 @@
+import { resolveMap, type MapId } from '../shared/theme';
 import type { GameMode } from '../shared/types';
 import { resolveMode } from '../shared/features';
 // Continuous match scheduler: lobby → prep → deploy → battle → final → complete → results → next lobby, forever.
@@ -11,7 +12,7 @@ import { botNames, sanitizeName } from './names';
 import { Simulation, copyZone } from './simulation';
 import type { RosterEntry } from './simulation';
 
-export interface JoinConfig { name: string; cosmetics: Cosmetics; personality: Personality; control: ControlMode }
+export interface JoinConfig { map?: MapId; name: string; cosmetics: Cosmetics; personality: Personality; control: ControlMode }
 interface Client { id: string; cfg: JoinConfig; connected: boolean; fighterId: number | null; matchNumber: number }
 
 const DT = 1 / BALANCE.tickRate;
@@ -30,6 +31,12 @@ export class MatchController {
   onMatchEnd: ((sim: Simulation, results: MatchResult[]) => void) | null = null;
 
   mode: GameMode;
+  map: MapId;
+
+  selectMap(value: unknown) {
+    this.map = resolveMap(value);
+    if (this.sim) this.sim.map = this.map;
+  }
 
   selectMode(requested: GameMode) {
     const mode = resolveMode(requested);
@@ -42,7 +49,8 @@ export class MatchController {
     this.phaseTime = this.opts.lobby ?? M.lobby;
   }
 
-  constructor(seed = 12345, private opts: { lobby?: number; mode?: GameMode } = {}) {
+  constructor(seed = 12345, private opts: { lobby?: number; map?: MapId; mode?: GameMode } = {}) {
+    this.map = resolveMap(opts.map);
     this.mode = resolveMode(opts.mode);
     this.rng = new Rng(seed);
     this.phaseTime = opts.lobby ?? M.lobby;
@@ -50,6 +58,7 @@ export class MatchController {
 
   // ---------------------------------------------------------------- clients
   join(clientId: string, cfg: JoinConfig) {
+    if (cfg?.map !== undefined) this.selectMap(cfg.map);
     const clean: JoinConfig = {
       name: sanitizeName(cfg?.name),
       cosmetics: {
@@ -81,7 +90,7 @@ export class MatchController {
   input(clientId: string, input: FighterInput) {
     const fid = this.fighterOf(clientId); const c = this.clients.get(clientId);
     if (fid === null || !this.sim || !c || !c.connected) return;
-    if (this.phase !== 'battle' && this.phase !== 'final') return;
+    if (this.phase !== 'deploy' && this.phase !== 'battle' && this.phase !== 'final') return;
     this.sim.submitInput(fid, input);
   }
   setControl(clientId: string, mode: ControlMode): boolean {
@@ -107,15 +116,16 @@ export class MatchController {
         break;
       case 'prep':
         this.phaseTime -= DT;
-        if (this.phaseTime <= 0) this.setPhase('deploy', M.deploy);
+        if (this.phaseTime <= 0) this.setPhase('deploy', this.sim!.flight.duration);
         break;
       case 'deploy':
-        this.phaseTime -= DT;
-        if (this.phaseTime <= 0) this.setPhase('battle', 0);
-        break;
       case 'battle': case 'final': {
         const sim = this.sim!;
         this.events.push(...sim.step(DT));
+        if (this.phase === 'deploy') {
+          this.phaseTime = sim.flight.duration - sim.flight.elapsed;
+          if (this.phaseTime <= 0) this.setPhase('battle', 0);
+        }
         if (this.phase === 'battle' && sim.zone.lastStage) this.setPhase('final', 0);
         if (sim.ended) {
           this.lastResults = sim.results();
@@ -155,7 +165,7 @@ export class MatchController {
     // shuffle so humans don't always get the lowest ids (lowest id wins final tiebreak)
     const order = r.shuffle(roster.map((_, i) => i));
     const shuffled = this.mode === 'solo' ? order.map((i) => roster[i]) : roster;
-    this.sim = new Simulation({ seed, matchNumber: this.matchNumber, mode: this.mode, roster: shuffled });
+    this.sim = new Simulation({ seed, map: this.map, matchNumber: this.matchNumber, mode: this.mode, roster: shuffled });
     for (const c of humans) {
       c.matchNumber = this.matchNumber;
       c.fighterId = shuffled.findIndex((e) => e.clientId === c.id);
@@ -164,14 +174,14 @@ export class MatchController {
 
   snapshot(): MatchSnapshot {
     if (this.sim) return this.sim.snapshot(this.phase, Math.max(0, this.phaseTime), this.humanCount);
-    return emptySnapshot(this.matchNumber, this.phase, Math.max(0, this.phaseTime), this.humanCount, this.mode);
+    return emptySnapshot(this.matchNumber, this.phase, Math.max(0, this.phaseTime), this.humanCount, this.mode, this.map);
   }
 }
 
-export function emptySnapshot(matchNumber: number, phase: MatchPhase, phaseTime: number, humanCount: number, mode: GameMode = 'solo'): MatchSnapshot {
+export function emptySnapshot(matchNumber: number, phase: MatchPhase, phaseTime: number, humanCount: number, mode: GameMode = 'solo', map: MapId = 'winter'): MatchSnapshot {
   const r = BALANCE.zone.initialRadius, s0 = BALANCE.zone.stages[0];
   return {
-    mode, winnerTeam: null, matchNumber, phase, phaseTime, time: 0, fighters: [], loot: [], openedCrates: [],
+    map, flight: null, mode, winnerTeam: null, matchNumber, phase, phaseTime, time: 0, fighters: [], loot: [], openedCrates: [],
     zone: copyZone({ center: { x: 0, z: 0 }, radius: r, nextCenter: { x: 0, z: 0 }, nextRadius: s0.radius, stage: 0, shrinking: false, timeToNext: mode === 'apocalypse' ? BALANCE.apocalypse.firstWait : s0.wait, dps: s0.dps }),
     aliveCount: 0, humanCount, winner: null,
   };

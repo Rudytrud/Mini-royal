@@ -528,6 +528,7 @@ function padScatter(stat: ChunkedParts) {
 }
 
 export function buildClutter(stat: ChunkedParts) {
+  taken.length = 0;
   industrial(stat);
   military(stat);
   quarry(stat);

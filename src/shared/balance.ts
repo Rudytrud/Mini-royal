@@ -20,6 +20,11 @@ export interface WeaponDef {
 export const BALANCE = {
   tickRate: 20,
   fighters: 32,
+  drop: {
+    altitude: 70, shipSpeed: 24, coastMargin: 2, maxOffset: 28,
+    freefallSpeed: 27, chuteSpeed: 6, steerSpeed: 10, glideSpeed: 14,
+    autoPull: 18, aiPullMax: 34, targetRange: 54,
+  },
   apocalypse: {
     survivors: 8, hordeSpeedMul: 1.35, hordeHp: 45, biteDamage: 16, biteRange: 1.55,
     biteInterval: 0.8, infectDelay: 3, durationSeconds: 240, firstWait: 5, blizzardSpeedMul: 0.68,
@@ -64,7 +69,7 @@ export const BALANCE = {
     startAmmo: { light: 36, shells: 0, medium: 0 } as Record<AmmoKind, number>,
   },
   match: {
-    lobby: 15, prep: 3, deploy: 3, results: 12,
+    lobby: 15, prep: 3, results: 12,
     hardLimit: 330, // deterministic end: at limit, highest (hp+armor), then kills, then damage, then lowest id wins
   },
   /** Zone schedule: wait then shrink, per stage. radius in meters. */

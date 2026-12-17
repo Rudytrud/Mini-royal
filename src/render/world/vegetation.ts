@@ -27,10 +27,15 @@ function colorize(g: THREE.BufferGeometry, fn: (x: number, y: number, z: number,
   return ng;
 }
 
-const frost = new THREE.Color(palette.snow.drift);
-const LEAF_DARK = new THREE.Color(winter ? 0x173736 : 0x263d14), LEAF_LIGHT = new THREE.Color(winter ? 0x54817a : 0x86a238);
-const PINE_DARK = new THREE.Color(winter ? 0x0c302c : 0x2b4d26), PINE_LIGHT = new THREE.Color(winter ? 0x265848 : 0x6a9248); // mid ~#3F6E34
-const BIRCH_DARK = new THREE.Color(winter ? 0x344959 : 0x3d5a1c), BIRCH_LIGHT = new THREE.Color(winter ? 0x729399 : 0xa9bf52);
+function foliageColors() {
+  const frost = new THREE.Color(palette.snow.drift);
+  const LEAF_DARK = new THREE.Color(winter ? 0x173736 : 0x263d14), LEAF_LIGHT = new THREE.Color(winter ? 0x54817a : 0x86a238);
+  const PINE_DARK = new THREE.Color(winter ? 0x0c302c : 0x2b4d26), PINE_LIGHT = new THREE.Color(winter ? 0x265848 : 0x6a9248); // mid ~#3F6E34
+  const BIRCH_DARK = new THREE.Color(winter ? 0x344959 : 0x3d5a1c), BIRCH_LIGHT = new THREE.Color(winter ? 0x729399 : 0xa9bf52);
+  const G1 = new THREE.Color(PAL.grass1), G2 = new THREE.Color(PAL.grass2), GD = new THREE.Color(PAL.dry);
+  return { frost, LEAF_DARK, LEAF_LIGHT, PINE_DARK, PINE_LIGHT, BIRCH_DARK, BIRCH_LIGHT, G1, G2, GD };
+}
+let { frost, LEAF_DARK, LEAF_LIGHT, PINE_DARK, PINE_LIGHT, BIRCH_DARK, BIRCH_LIGHT, G1, G2, GD } = foliageColors();
 
 /** leaf-cluster atlas: left 28% opaque white (solids), right part = alpha-cut leaf cluster */
 let leafTex: THREE.CanvasTexture | null = null;
@@ -233,7 +238,7 @@ function roadNear(x: number, z: number) {
 }
 
 /** approximate terrain grass colour at a point (mirrors the terrain shader) */
-const G1 = new THREE.Color(PAL.grass1), G2 = new THREE.Color(PAL.grass2), GD = new THREE.Color(PAL.dry);
+
 function grassColor(x: number, z: number, out: THREE.Color) {
   const nM = sampleNoise(x * 0.014, z * 0.014, 1), nF = sampleNoise(x * 0.19, z * 0.19, 0);
   const t = Math.max(0, Math.min(1, (nM + (nF - 0.5) * 0.3 - 0.25) / 0.5));
@@ -246,6 +251,7 @@ function grassColor(x: number, z: number, out: THREE.Color) {
 export interface Vegetation { update(focus: THREE.Vector3): void; meshes: THREE.Object3D[] }
 
 export function buildVegetation(parent: THREE.Object3D, q: Quality, shadows: boolean): Vegetation {
+  ({ frost, LEAF_DARK, LEAF_LIGHT, PINE_DARK, PINE_LIGHT, BIRCH_DARK, BIRCH_LIGHT, G1, G2, GD } = foliageColors());
   const meshes: THREE.Object3D[] = [];
   const foliage = makeUber({ wind: 0.0035, cards: leafTexture() });
   const detail = q === 'low' ? 0 : 1;

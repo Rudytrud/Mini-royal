@@ -542,6 +542,7 @@ function decals(stat: ChunkedParts) {
 
 // ------------------------------------------------------------------ main obstacle pass
 export function buildProps(stat: ChunkedParts) {
+  PIERS.length = 0;
   const stacked = new Set<number>();
   for (const o of MAP.obstacles) {
     if (o.r > 0) continue; // circles (rocks, trees) are instanced elsewhere

@@ -72,7 +72,7 @@ export function createUI(opts: UIOptions): UIHandle {
     saveSettings: () => saveSettings(settings),
     join: () => {
       profile.name = sanitizeName(profile.name) || profile.name;
-      link.join({ name: profile.name, cosmetics: { ...profile.cosmetics }, personality: profile.personality, control: profile.control });
+      link.join({ map: profile.map, name: profile.name, cosmetics: { ...profile.cosmetics }, personality: profile.personality, control: profile.control });
       ctx.queued = true;
     },
     queued: false, gameMode: 'solo',

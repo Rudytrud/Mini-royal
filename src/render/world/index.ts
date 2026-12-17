@@ -21,7 +21,28 @@ const tick = () => new Promise<void>((r) => setTimeout(r, 0));
 const PROF = typeof location !== 'undefined' && location.search.includes('prof');
 let _t = 0; const lap = (n: string) => { if (PROF) { const t = performance.now(); console.log('[world]', n, Math.round(t - _t), 'ms'); _t = t; } };
 
-export async function createWorld(ctx: RenderContext): Promise<WorldView> {
+type Island = WorldView & { dispose(): void };
+
+// Yield between boot stages for the loader. A live swap runs the same stages
+// atomically so a second selection cannot interleave two sets of builders.
+export async function createWorld(ctx: RenderContext): Promise<Island> {
+  const stages = build(ctx);
+  let stage = stages.next();
+  while (!stage.done) { await tick(); stage = stages.next(); }
+  if (ctx.quality === 'high') setupPost(ctx);
+  try { await ctx.renderer.compileAsync(ctx.scene, ctx.camera); } catch { /* optional */ }
+  return stage.value;
+}
+
+export function replaceWorld(ctx: RenderContext, previous: Island): Island {
+  previous.dispose();
+  const stages = build(ctx);
+  let stage = stages.next();
+  while (!stage.done) stage = stages.next();
+  return stage.value;
+}
+
+function* build(ctx: RenderContext): Generator<void, Island> {
   const { scene, camera, quality: q } = ctx;
   const shadows = q !== 'low';
   shared.a2c = q !== 'low'; // MSAA on medium/high -> soft alpha-to-coverage occlusion cutout
@@ -30,11 +51,11 @@ export async function createWorld(ctx: RenderContext): Promise<WorldView> {
 
   _t = performance.now();
   const sky = buildSky(ctx, root); lap('sky');
-  await tick();
+  yield;
   buildTerrain(q, root); lap('terrain');
   buildRoads(root, q);
   buildWater(root, q); lap('roads+water');
-  await tick();
+  yield;
   const mat = makeUber();
   const stat = new ChunkedParts(48);
   const fades = buildBuildings(stat, () => makeUber(), root, shadows);
@@ -44,14 +65,13 @@ export async function createWorld(ctx: RenderContext): Promise<WorldView> {
   stat.build(mat, root, shadows, 'static'); lap('merge');
   buildRocks(root, mat, shadows);
   buildIslets(root, mat, shadows);
-  await tick();
+  yield;
   const veg = buildVegetation(root, q, shadows); lap('vegetation');
   buildDecor(root, mat, q, shadows);
   const boats = buildBoats(root, mat, shadows);
   const crates = buildCrates(root, mat, shadows);
   if (q === 'low') buildBlobShadows(root, ctx.sunDir);
-  if (q === 'high') setupPost(ctx);
-  lap('rest'); try { await (ctx.renderer as any).compileAsync?.(scene, camera); } catch { /* optional */ } lap('compile');
+  lap('rest');
 
   // ------------------------------------------------ per-frame state (preallocated)
   const sun = sky.sun;
@@ -62,7 +82,25 @@ export async function createWorld(ctx: RenderContext): Promise<WorldView> {
   let curExt = sky.shadowExtent;
   let time = 0;
 
-  const view: WorldView = {
+  const view: Island = {
+    dispose() {
+      root.removeFromParent();
+      sky.dispose();
+      const geometries = new Set<THREE.BufferGeometry>();
+      const materials = new Set<THREE.Material>();
+      root.traverse(o => {
+        if (!(o instanceof THREE.Mesh)) return;
+        if (o instanceof THREE.InstancedMesh) o.dispose();
+        geometries.add(o.geometry);
+        if (Array.isArray(o.material)) for (const m of o.material) materials.add(m);
+        else materials.add(o.material);
+      });
+      for (const g of geometries) g.dispose();
+      for (const m of materials) {
+        if (m instanceof THREE.MeshBasicMaterial) m.map?.dispose();
+        m.dispose();
+      }
+    },
     setRoofFade(id: number) { for (const [bid, f] of fades) f.target = bid === id ? 0 : 1; },
     setCrateOpen(id: number, open: boolean) { crates.setOpen(id, open); },
     update(dt: number, focus: THREE.Vector3) {

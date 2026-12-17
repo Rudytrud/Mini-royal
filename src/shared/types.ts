@@ -50,7 +50,19 @@ export interface Cosmetics {
   backpack: number; // 0 = none
 }
 
+export type DropState = 'ship' | 'freefall' | 'chute' | 'landed';
+export interface Flight {
+  start: Vec2;
+  end: Vec2;
+  pos: Vec2;
+  elapsed: number;
+  duration: number;
+}
+
 export interface FighterState {
+  drop: DropState;
+  y: number; // world elevation
+  vy: number; // m/s, negative when descending
   teamId: number;
   faction: 'survivor' | 'horde' | null;
   role: 'fighter' | 'horde';
@@ -93,6 +105,7 @@ export interface FighterState {
 
 /** One tick of input from a controller (human device or AI brain). Same shape for both. */
 export interface FighterInput {
+  jump: boolean;
   seq: number;
   moveX: number; // -1..1 world-space
   moveZ: number;
@@ -134,6 +147,8 @@ export type GameEvent =
   | { t: 'winner'; fighter: number };
 
 export interface MatchSnapshot {
+  map: import('./theme').MapId;
+  flight: Flight | null;
   mode: GameMode;
   winnerTeam: number | null;
   matchNumber: number;
