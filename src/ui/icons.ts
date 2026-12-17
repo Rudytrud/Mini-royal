@@ -6,6 +6,7 @@ const s = (body: string, extra = '') =>
 const f = (body: string) => `<svg class="mr-ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${body}</svg>`;
 
 export const ICON = {
+  lock: s('<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/>'),
   play: f('<path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5Z"/>'),
   crown: f('<path d="M3 8.5 7.5 12 12 4l4.5 8L21 8.5 19.4 18H4.6L3 8.5Z"/><rect x="4.6" y="19" width="14.8" height="2.2" rx="1"/>'),
   fighter: s('<circle cx="12" cy="7.5" r="3.5"/><path d="M5 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2"/>'),

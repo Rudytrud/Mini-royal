@@ -1,3 +1,4 @@
+import { winter } from '../../shared/theme';
 // The six original Mini Royale fighters, built on the shared KayKit rig:
 // base body parts are mixed across the five CC0 bases, repainted per outfit tint, and dressed
 // with original procedural costume parts parented to bones (see kit.ts).
@@ -23,6 +24,7 @@ export interface FighterDef {
   /** UI accent color */
   accent: number;
   tints: Tint[];
+  infected?: Tint;
   costume(k: Kit, c: Record<string, number>): void;
   /** shoulder width factor (moves the arm joints outward) */
   shoulders?: number;
@@ -464,6 +466,136 @@ const PACKS: Partial<Record<CharacterId, (k: Kit, kind: number, c: Record<string
   },
 };
 for (const f of FIGHTERS) if (PACKS[f.id]) f.packs = PACKS[f.id];
+
+const cream = 0xfff7e7, berry = 0xce1834, fir = 0x13724d, honey = 0xffbd39, ice = 0x56eaff;
+
+function winterHat(k: Kit, color: number, trim: number, santa: boolean) {
+  // Bend a tapered crown to one side, keeping the opening flush with the fur brim.
+  const hat = new THREE.ConeGeometry(0.56, 0.83, 18, 8);
+  const p = hat.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const t = p.getY(i) / 0.83 + 0.5;
+    p.setXYZ(i, p.getX(i) + t * t * (santa ? 0.63 : 0.29),
+      1.94 + t * 0.83 - (santa ? 0.55 : 0.09) * t ** 3, p.getZ(i));
+  }
+  hat.computeVertexNormals();
+  k.add('head', hat, color);
+  collar(k, trim, 1.87, 0.52, 0.18, 'head');
+  k.sphere('head', santa ? 0.16 : 0.12, cream, { p: santa ? [0.63, 2.2, 0] : [0.29, 2.68, 0] }, 10);
+}
+
+function cape(k: Kit, col: number, trim: number, length: number) {
+  k.extrude('chest', [[-0.32, 0], [0.32, 0], [0.54, -length], [0, -length + 0.06], [-0.54, -length]],
+    0.05, col, { p: [0, 1.22, -0.3], r: [0.29, 0, 0] }, 0.03);
+  collar(k, trim, 1.15, 0.38, 0.15);
+  k.sphere('chest', 0.085, honey, { p: [0, 1.19, 0.41] }, 8);
+}
+
+function holidayOutfit(f: FighterDef) {
+  const base = f.tints[0], original = f.costume;
+  const main = { ranger: fir, rogue: 0xb45c2e, cluck: 0xffd650, phantom: 0x173769, boss: berry, hopper: 0x99522e }[f.id];
+  f.tints = ['Christmas', 'Candy Cane', 'Evergreen', 'Snowfall'].map((name, i): Tint => {
+    const coat = [main, 0xe82b40, 0x14744a, 0xc7e5ff][i], trim = [berry, cream, honey, 0x3166aa][i];
+    const skin = f.id === 'rogue' ? 0xbe6a36 : SKIN_TAN;
+    const c = { ...base.c, coat, trim, armor: coat, armor2: 0x254574, accent: ice, glow: ice,
+      core: 0xdfffff, halo: 0x075e89, feather: coat, feather2: cream, bandana: trim, hood: coat };
+    const head: CellPaint = f.id === 'cluck' || f.id === 'hopper' ? { 9: coat, 1: 0x603120 } : { 0: skin, 1: f.id === 'boss' ? cream : 0x773924 };
+    return { name, c, paint: {
+      Head: head,
+      Body: { ...base.paint.Body, 3: coat, 4: coat, 5: coat, 6: coat, 7: coat, 8: coat, 9: coat, 15: coat, 16: coat, 18: coat },
+      Arm: { ...base.paint.Arm, 6: coat, 8: coat, 9: coat, 15: coat }, Leg: base.paint.Leg,
+    } };
+  });
+  // The courier's gift replaces the stock frog bags. Add straps and change wrapping by pack.
+  if (f.id === 'hopper') f.packs = (k, kind) => {
+    straps(k, 0x50301f);
+    k.box('chest', 0.64, 0.18, 0.44, [berry, fir, ice, honey][kind], { p: [0, 1.13, -0.49] });
+  };
+  f.costume = (k, c) => {
+    switch (f.id) {
+      case 'ranger':
+        winterHat(k, c.coat, c.trim, false);
+        k.sym(s => k.cone('head', 0.14, 0.4, SKIN_TAN, { p: [s * 0.56, 1.66, 0], r: [0, 0, -s * 1.05] }));
+        cape(k, c.coat, c.trim, 0.65);
+        glove(k, c.coat, honey);
+        break;
+      case 'rogue':
+        scarf(k, c.trim, 0x822339, 1.25);
+        glove(k, 0xa85329, cream);
+        collar(k, cream, 0.54, 0.38, 0.06, 'spine');
+        for (let i = 0; i < 21; i++) {
+          const a = i * Math.PI * 2 / 21;
+          k.sphere('head', 0.09, cream, { p: [0.49 * Math.sin(a), 1.96 + Math.cos(7 * a) * 0.045, 0.47 * Math.cos(a)] }, 7);
+        }
+        [fir, honey, berry].forEach((col, i) => k.sphere('spine', 0.072, col, { p: [0, 0.98 - i * 0.16, 0.38] }, 10));
+        break;
+      case 'cluck':
+        original(k, c);
+        k.sym(s => k.extrude('head', [[0, 0], [0.09, 0.14], [0.19, 0.1], [0.36, 0.24], [0.31, 0.02], [0.15, -0.06]],
+          0.06, fir, { p: [s * 0.02, 2.32, 0.36], r: [0, s < 0 ? Math.PI : 0, 0] }));
+        collar(k, c.trim, 1.11, 0.39, 0.17);
+        k.sphere('chest', 0.11, honey, { p: [0, 1.02, 0.46] }, 12);
+        k.box('chest', 0.13, 0.02, 0.025, 0x553315, { p: [0, 0.99, 0.56] }, 0.005);
+        break;
+      case 'phantom':
+        original(k, c);
+        cape(k, 0x102a55, ice, 1.04);
+        k.torus('head', 0.56, 0.045, ice, { p: [0, 2.1, 0], r: [Math.PI / 2, 0, 0] });
+        for (let i = 0; i < 9; i++) {
+          const a = i * Math.PI * 2 / 9;
+          k.add('head', new THREE.OctahedronGeometry(0.12), i % 2 ? ice : 0xceffff,
+            { p: [Math.sin(a) * 0.56, 2.22, Math.cos(a) * 0.56], s: [1, i % 2 ? 1.7 : 2.6, 1] }, true);
+        }
+        break;
+      case 'boss':
+        winterHat(k, c.coat, cream, true);
+        sunglasses(k, honey, 0x18243a);
+        glove(k, 0x231e27, cream);
+        k.box('chest', 0.11, 0.64, 0.08, cream, { p: [0, 0.94, 0.36] });
+        collar(k, cream, 0.42, 0.41, 0.1, 'spine');
+        collar(k, 0x161622, 0.59, 0.41, 0.15, 'spine');
+        k.box('spine', 0.26, 0.2, 0.09, honey, { p: [0, 0.67, 0.44] });
+        k.box('spine', 0.14, 0.1, 0.05, 0x231e27, { p: [0, 0.67, 0.49] });
+        for (let i = -3; i <= 3; i++) k.sphere('head', 0.18, cream,
+          { p: [i * 0.112, 1.24 + Math.abs(i) * 0.066, 0.42 - i * i * 0.014], s: [1, 1.4, 0.8] }, 10);
+        break;
+      case 'hopper':
+        k.sym(s => {
+          k.extrude('head', [[-0.06, 0], [-0.05, 0.57], [0.03, 0.57], [0.05, 0.32], [0.17, 0.43],
+            [0.2, 0.66], [0.28, 0.65], [0.27, 0.38], [0.08, 0.19], [0.07, 0]],
+            0.1, 0x743b22, { p: [s * 0.29, 2.02, 0], r: [0, s < 0 ? Math.PI : 0, -s * 0.27] });
+          k.sphere('head', 0.18, c.coat, { p: [s * 0.52, 1.96, 0], s: [1.3, 0.65, 0.7], r: [0, 0, s * 0.4] });
+        });
+        k.sphere('head', 0.14, berry, { p: [0, 1.53, 0.53] }, 12, true);
+        scarf(k, c.trim, fir);
+        k.box('chest', 0.6, 0.58, 0.4, berry, { p: [0, 0.91, -0.49] });
+        k.box('chest', 0.11, 0.61, 0.43, honey, { p: [0, 0.91, -0.49] });
+        k.box('chest', 0.63, 0.1, 0.43, honey, { p: [0, 0.91, -0.49] });
+        k.sym(s => k.torus('chest', 0.09, 0.03, honey, { p: [s * 0.09, 1.28, -0.49] }));
+    }
+  };
+}
+
+// Reserved infection tint, also available when playing Apocalypse on the classic island.
+function addHorde(f: FighterDef) {
+  const elf = f.id === 'ranger', skin = elf ? 0x7b9981 : 0x976044;
+  const normal = f.costume;
+  f.infected = { name: elf ? 'Cursed Elf' : 'Gingerbread Horde', c: { infected: 1 },
+    paint: { Head: { 0: skin, 1: 0x394135 }, Body: { 3: skin, 7: skin, 8: skin, 9: skin, 15: skin } } };
+  f.costume = (k, c) => {
+    if (!c.infected) return normal(k, c);
+    winterHat(k, elf ? 0x355343 : 0x78262e, 0x272032, false);
+    k.sym(s => k.sphere('head', 0.088, 0xff321d, { p: [s * 0.17, 1.61, 0.48], s: [1.2, 0.75, 0.5] }, 10, true));
+    scarf(k, 0x61142e, 0x341e32);
+    glove(k, skin, elf ? fir : cream);
+    if (!elf) for (let i = 0; i < 3; i++) k.sphere('spine', 0.067, cream, { p: [0, 0.96 - i * 0.16, 0.37] }, 8);
+  };
+}
+
+for (const f of FIGHTERS) {
+  if (winter) holidayOutfit(f);
+  if (f.id === 'ranger' || f.id === 'rogue') addHorde(f);
+}
 
 export const FIGHTER_BY_ID = Object.fromEntries(FIGHTERS.map((f) => [f.id, f])) as Record<CharacterId, FighterDef>;
 

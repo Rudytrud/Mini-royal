@@ -1,3 +1,4 @@
+import { teamStatus } from './modes';
 // In-match HUD (brief §23): minimal, dark translucent, gold accents. The 3D view dominates.
 import type { ArenaLink } from '../render/contracts';
 import type { FighterState, GameEvent, LootItem, MatchSnapshot, WeaponKind } from '../shared/types';
@@ -42,7 +43,7 @@ export class HUD {
     n.zone = this.zone.el;
     const gear = h('button', { class: 'mr-iconbtn mr-hud-gear', type: 'button', 'aria-label': 'Settings (match keeps running)', onclick: () => this.onSettings() }); gear.append(ico(ICON.gear));
     const mapBtn = h('button', { class: 'mr-minimap', type: 'button', 'aria-label': 'Open island map', onclick: () => this.toggleMap() }, this.mini, h('span', { class: 'mr-minimap-n' }, 'N'));
-    const tr = h('div', { class: 'mr-hud-tr' }, h('div', { class: 'mr-hud-row' }, counters, gear), mapBtn, n.zone);
+    const tr = h('div', { class: 'mr-hud-tr' }, h('div', { class: 'mr-hud-row' }, counters, gear), mapBtn, n.zone, (n.teams = h('div', { class: 'mr-team-status' })));
 
     // ---- top-left: feed (+ vitals on touch)
     n.ctrl = h('button', { class: 'mr-ctrl', type: 'button', onclick: () => this.onToggleAI() });
@@ -118,6 +119,7 @@ export class HUD {
     const n = this.n;
     const me = fighterById(snap, this.link.localFighterId);
     this.feed.update(dt);
+    setText(n.teams, teamStatus(snap));
     setText(n.alive, String(snap.aliveCount));
     setText(n.kills, String(me?.kills ?? 0));
     const pre = snap.phase === 'prep' || snap.phase === 'deploy' || snap.phase === 'lobby';
@@ -126,16 +128,16 @@ export class HUD {
 
     // zone
     const z = snap.zone;
-    this.zone.update(z);
-    const outside = !!me && me.alive && Math.hypot(me.pos.x - z.center.x, me.pos.z - z.center.z) > z.radius;
+    this.zone.update(z, snap.mode === 'apocalypse');
+    const outside = !!me && me.alive && me.role !== 'horde' && Math.hypot(me.pos.x - z.center.x, me.pos.z - z.center.z) > z.radius;
 
     // minimap (≈12 Hz is plenty)
     this.mapT -= dt;
     if (this.mapT <= 0) {
       this.mapT = 1 / 12;
       const focus = me ? me.pos : z.center;
-      drawMap(this.mini, { center: focus, span: 130, zone: z, me, labels: 'near' });
-      if (this.mapOpen) drawMap(this.bigMap, { center: { x: 0, z: 0 }, span: 420, zone: z, me, labels: 'all' });
+      drawMap(this.mini, { center: focus, span: 130, zone: z, me, allies: snap.mode === 'solo' ? undefined : snap.fighters, labels: 'near' });
+      if (this.mapOpen) drawMap(this.bigMap, { center: { x: 0, z: 0 }, span: 420, zone: z, me, allies: snap.mode === 'solo' ? undefined : snap.fighters, labels: 'all' });
     }
 
     // control
@@ -147,15 +149,15 @@ export class HUD {
     // vitals
     const hp = me ? Math.max(0, me.hp) : 0, ar = me ? Math.max(0, me.armor) : 0;
     setText(n.hpV, String(Math.ceil(hp))); setText(n.armorV, String(Math.ceil(ar)));
-    setStyle(n.hpFill, 'transform', `scaleX(${hp / BALANCE.fighter.maxHp})`);
-    setStyle(n.hpGhost, 'transform', `scaleX(${hp / BALANCE.fighter.maxHp})`);
+    setStyle(n.hpFill, 'transform', `scaleX(${hp / (me?.role === 'horde' ? BALANCE.apocalypse.hordeHp : BALANCE.fighter.maxHp)})`);
+    setStyle(n.hpGhost, 'transform', `scaleX(${hp / (me?.role === 'horde' ? BALANCE.apocalypse.hordeHp : BALANCE.fighter.maxHp)})`);
     setStyle(n.armorFill, 'transform', `scaleX(${ar / BALANCE.fighter.maxArmor})`);
     toggle(n.hpV.parentElement!, 'is-low', hp > 0 && hp <= 30);
 
     // weapon + inventory
     const w = me ? me.weapons[me.activeSlot] : null;
     const def = w ? BALANCE.weapons[w.kind] : null;
-    setText(n.wName, w && def ? `${RARITY_NAME[w.rarity]} ${def.label}` : 'Unarmed');
+    setText(n.wName, w && def ? `${RARITY_NAME[w.rarity]} ${def.label}` : me?.role === 'horde' ? 'Bite · Fire up close' : 'Unarmed');
     setStyle(n.wName, '--rar', w ? BALANCE.rarity[w.rarity].color : '#94A3B8');
     setText(n.mag, w ? String(w.mag) : '–');
     setText(n.reserve, w && def && me ? String(me.ammo[def.ammo]) : '–');
@@ -182,7 +184,7 @@ export class HUD {
     toggle(n.medBtn, 'is-using', me?.healKind === 'medkit'); toggle(n.shdBtn, 'is-using', me?.healKind === 'shield');
 
     // contextual prompt: the weapon `interact` would take (sim's swapCandidate), swap needs a second press
-    const cand = me && me.alive && !ai ? weaponCandidate(me, snap.loot) : null;
+    const cand = me && me.role !== 'horde' && me.alive && !ai ? weaponCandidate(me, snap.loot) : null;
     const full = !!me && me.weapons.every((x) => !!x);
     this.cand = cand ? cand.id : -1;
     this.swapMode = cand ? (full ? 'swap' : 'pick') : null;
@@ -218,7 +220,8 @@ export class HUD {
     // centre / banners
     let center = '', banner = '';
     if (snap.phase === 'prep' || snap.phase === 'deploy' || snap.phase === 'lobby') center = `<span>${snap.phase === 'deploy' ? 'Deploying' : 'Match starts in'}</span><b>${Math.ceil(snap.phaseTime)}</b>`;
-    if (outside) banner = `${ICON.warn}<span>You are outside the zone. Move to safety.</span>`;
+    if (outside && snap.mode === 'apocalypse') banner = `${ICON.warn}<span>Whiteout Blizzard · Slowed and taking damage</span>`;
+    else if (outside) banner = `${ICON.warn}<span>You are outside the zone. Move to safety.</span>`;
     else if (ai && me?.alive) banner = `${ICON.bot}<span>AI is controlling your fighter. Press ${keyLabel(b.toggleAI)} or tap Manual to take over.</span>`;
     if (this.touch && ai && !outside && me?.alive) banner = `${ICON.bot}<span>AI is controlling your fighter</span>`;
     if (n.center.dataset.k !== center) { n.center.dataset.k = center; n.center.innerHTML = center; }
@@ -246,15 +249,15 @@ export class HUD {
     const k = fighterById(snap, info?.killer ?? null);
     const place = me.placement || snap.aliveCount + 1;
     const how = k
-      ? `Eliminated by ${k.name}${info?.weapon && info.weapon !== 'zone' ? ` with ${/^[aeiou]/i.test(BALANCE.weapons[info.weapon].label) ? 'an' : 'a'} ${BALANCE.weapons[info.weapon].label}` : ''}`
+      ? `Eliminated by ${k.name}${info?.weapon === 'bite' ? ' (bite)' : info?.weapon && info.weapon !== 'zone' ? ` with ${/^[aeiou]/i.test(BALANCE.weapons[info.weapon].label) ? 'an' : 'a'} ${BALANCE.weapons[info.weapon].label}` : ''}`
       : 'Caught outside the zone';
     const survived = me.eliminatedAt >= 0 ? me.eliminatedAt : snap.time;
     this.n.dead.innerHTML = '';
     this.deadCount = this.n.deadCount = h('span');
     this.n.dead.append(
       h('div', { class: 'mr-dead-inner' },
-        h('div', { class: 'mr-dead-banner' }, h('span', null, 'Eliminated')),
-        h('div', { class: 'mr-dead-place' }, h('b', null, `#${place}`), h('span', null, `of ${snap.fighters.length}`)),
+        h('div', { class: 'mr-dead-banner' }, h('span', null, me.faction === 'survivor' ? 'Infected' : 'Eliminated')),
+        snap.mode === 'solo' && h('div', { class: 'mr-dead-place' }, h('b', null, `#${place}`), h('span', null, `of ${snap.fighters.length}`)),
         h('p', { class: 'mr-dead-how' }, how),
         h('dl', { class: 'mr-stats mr-dead-stats' },
           h('div', null, h('dt', null, 'Eliminations'), h('dd', null, String(me.kills))),
@@ -263,7 +266,7 @@ export class HUD {
         h('div', { class: 'mr-dead-actions' },
           h('button', { class: 'mr-slab mr-slab-xl', type: 'button', onclick: () => this.onSpectate() }, h('span', { class: 'mr-slab-in' }, frag(ICON.eye), h('span', null, 'Spectate'))),
           h('button', { class: 'mr-btn mr-btn-xl', type: 'button', onclick: () => this.onMenu() }, 'Main menu')),
-        h('p', { class: 'mr-dead-auto' }, 'The match keeps running. Spectating in ', this.n.deadCount, 's')));
+        h('p', { class: 'mr-dead-auto' }, me.faction === 'survivor' ? 'You rise with the horde in ' : 'The match keeps running. Spectating in ', this.n.deadCount, 's')));
   }
   deadCount: HTMLElement | null = null;
   /** seconds left before auto-spectate (index.ts drives it) */
@@ -271,7 +274,7 @@ export class HUD {
   lastKiller: number | null = null;
 }
 
-let killerMemo = new Map<number, { killer: number | null; weapon: WeaponKind | 'zone' }>();
+let killerMemo = new Map<number, { killer: number | null; weapon: WeaponKind | 'zone' | 'bite' }>();
 /** Track killers from events so the eliminated screen can name them. */
 export function noteElims(evs: GameEvent[]) {
   for (const e of evs) { if (e.t === 'elim') killerMemo.set(e.victim, { killer: e.killer, weapon: e.weapon }); if (e.t === 'phase' && e.phase === 'lobby') killerMemo = new Map(); }

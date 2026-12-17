@@ -1,3 +1,4 @@
+import { winter } from '../shared/theme';
 // Canvas minimap + full island map. Static base (terrain, coast, river, roads, buildings) is rendered
 // once into an offscreen canvas; zone, labels and markers are drawn per frame.
 import { MAP, coastRadius, heightAt } from '../shared/map';
@@ -39,7 +40,8 @@ function buildBase(px: number = PPM): HTMLCanvasElement {
   const hs = new Float32Array(N * N);
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) hs[j * N + i] = heightAt(-WORLD + (i + 0.5) * step, -WORLD + (j + 0.5) * step);
   const mix = (a: number[], b: number[], t: number) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-  const SAND = [232, 212, 156], LOW = [132, 196, 86], MID = [96, 168, 70], HIGH = [70, 134, 62], ROCK = [146, 140, 126], SNOW = [222, 220, 210];
+  const SAND = [232, 212, 156], LOW = winter ? [220, 228, 230] : [132, 196, 86],
+    MID = winter ? [186, 205, 219] : [96, 168, 70], HIGH = winter ? [149, 177, 199] : [70, 134, 62], ROCK = [146, 140, 126], SNOW = [222, 220, 210];
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const k = j * N + i, hgt = hs[k];
     const o = k * 4;
@@ -82,8 +84,8 @@ function buildBase(px: number = PPM): HTMLCanvasElement {
     if (o.kind !== 'rock' && o.kind !== 'tree' && o.kind !== 'pine') continue;
     const r = Math.max(1.2, o.r || Math.max(o.w, o.d) / 2) * PPM * (o.kind === 'rock' ? 1.1 : 2.1);
     g.fillStyle = 'rgba(10,30,10,.32)'; g.beginPath(); g.arc(X(o.x) + r * 0.35, X(o.z) + r * 0.35, r, 0, Math.PI * 2); g.fill();
-    g.fillStyle = o.kind === 'rock' ? '#8e8c84' : o.kind === 'pine' ? '#2f6a3a' : '#3f8a3c'; g.beginPath(); g.arc(X(o.x), X(o.z), r, 0, Math.PI * 2); g.fill();
-    g.fillStyle = o.kind === 'rock' ? 'rgba(255,255,255,.22)' : 'rgba(170,230,120,.35)'; g.beginPath(); g.arc(X(o.x) - r * 0.3, X(o.z) - r * 0.3, r * 0.5, 0, Math.PI * 2); g.fill();
+    g.fillStyle = o.kind === 'rock' ? '#8e8c84' : winter ? '#265455' : o.kind === 'pine' ? '#2f6a3a' : '#3f8a3c'; g.beginPath(); g.arc(X(o.x), X(o.z), r, 0, Math.PI * 2); g.fill();
+    g.fillStyle = o.kind === 'rock' ? 'rgba(255,255,255,.22)' : winter ? '#cfebff' : 'rgba(170,230,120,.35)'; g.beginPath(); g.arc(X(o.x) - r * 0.3, X(o.z) - r * 0.3, r * 0.5, 0, Math.PI * 2); g.fill();
   }
   // buildings: shadow, ink edge, roof colour with a lit ridge
   for (const b of MAP.buildings) {
@@ -109,6 +111,7 @@ export interface MapDraw {
   ppm?: number;
   zone: ZoneState | null;
   me?: FighterState | null; // arrow
+  allies?: FighterState[];
   others?: FighterState[] | null; // spectator-only extra info
   highlight?: number; // fighter id
   labels?: 'all' | 'near' | 'none';
@@ -178,6 +181,11 @@ export function drawMap(cv: HTMLCanvasElement, d: MapDraw) {
       g.lineWidth = fs * 0.32; g.strokeStyle = 'rgba(8,14,28,.92)'; g.strokeText(name, x, ly);
       g.fillStyle = '#FFFFFF'; g.fillText(name, x, ly);
     }
+  }
+  if (d.me && d.allies) for (const f of d.allies) {
+    if (!f.alive || f.id === d.me.id || f.teamId !== d.me.teamId) continue;
+    g.beginPath(); g.arc(sx(f.pos.x), sz(f.pos.z), 5, 0, Math.PI * 2);
+    g.fillStyle = '#32ffdb'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#082c39'; g.stroke();
   }
   // spectator markers
   if (d.others) {

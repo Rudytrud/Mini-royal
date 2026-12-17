@@ -1,3 +1,4 @@
+import { palette, winter } from '../../shared/theme';
 // Buildings: real geometry per style, generated from MAP.buildings. Wall slabs of accessible
 // buildings are exactly the buildingWalls() collider boxes; inaccessible buildings fill exactly their
 // footprint. Everything above the cut height of an accessible building (upper walls, roof,
@@ -929,6 +930,56 @@ function radar(bb: BB) {
 }
 
 // ------------------------------------------------------------------ entry
+// Merge porch ornaments into the building's existing static and roof-fade batches.
+function decoratePorch(bb: BB) {
+  const { P, U, b, f } = bb;
+  const ns = b.door === 's' || b.door === 'n';
+  const sign = b.door === 's' || b.door === 'e' ? 1 : -1;
+  const point = (along: number, out: number) => ({
+    x: b.x + (ns ? along : sign * (b.w / 2 + out)),
+    z: b.z + (ns ? sign * (b.d / 2 + out) : along),
+  });
+  const red = 0xc92238, green = 0x146044, gold = 0xffc044, iron = 0x25313d;
+  const offset = Math.min((ns ? b.w : b.d) / 2 - 0.65, bb.doorHalf() + 1.1);
+  const wall = point(-offset, bb.oOff + 0.22);
+  const wreath = new THREE.TorusGeometry(0.41, 0.13, 6, 16);
+  if (!ns) wreath.rotateY(Math.PI / 2);
+  U.add(wreath.translate(wall.x, f + 1.94, wall.z), null, green, M.leaf);
+  for (let i = 0; i < 8; i++) {
+    const a = i * Math.PI / 4;
+    const p = point(-offset + Math.sin(a) * 0.41, bb.oOff + 0.35);
+    U.cbox(p.x, f + 1.94 + Math.cos(a) * 0.41, p.z, 0.13, 0.13, 0.13, i % 2 ? gold : red, M.gold);
+  }
+  for (const side of [-1, 1]) {
+    const p = point(-offset + side * 0.13, bb.oOff + 0.38);
+    U.cbox(p.x, f + 1.53, p.z, ns ? 0.27 : 0.13, 0.21, ns ? 0.13 : 0.27, red, M.cloth);
+  }
+  const { x, z } = point(offset, 0.72);
+  P.cyl(x, f - 0.65, z, 0.07, 0.12, 2.35, 8, iron, M.metal);
+  P.cyl(x, f + 1.64, z, 0.28, 0.18, 0.13, 6, iron, M.metal);
+  P.cyl(x, f + 1.77, z, 0.23, 0.19, 0.43, 6, 0xffb34b, M.lamp);
+  P.cyl(x, f + 2.2, z, 0.07, 0.34, 0.23, 6, red, M.metal);
+  P.cyl(x, f + 2.28, z, 0.05, 0.27, 0.18, 6, palette.snow.surface, M.plain);
+
+  // Little paired parcels, tied crosswise with gold ribbon. No pickup glow or rarity beam.
+  for (const i of [0, 1]) {
+    const p = point(-offset + i * 0.62, 0.72 + i * 0.24);
+    const r = i ? 0.42 : 0.67, y = heightAt(p.x, p.z) + r / 2;
+    P.cbox(p.x, y, p.z, r, r, r, i ? green : red, M.cloth);
+    P.cbox(p.x, y, p.z, 0.1, r + 0.02, r + 0.02, gold, M.gold);
+    P.cbox(p.x, y, p.z, r + 0.02, r + 0.02, 0.1, gold, M.gold);
+    for (const s of [-1, 1]) P.add(new THREE.TorusGeometry(0.09, 0.027, 4, 8)
+      .translate(p.x + s * 0.09, y + r / 2 + 0.08, p.z), null, gold, M.gold);
+  }
+  const cane = point(offset + 0.52, 0.79);
+  for (let i = 0; i < 10; i++) P.cyl(cane.x, f - 0.3 + i * 0.16, cane.z, 0.078, 0.078, 0.16, 8, i % 2 ? red : 0xfffafa, M.paint);
+  for (let i = 0; i < 8; i++) {
+    const arc = new THREE.TorusGeometry(0.23, 0.078, 6, 3, Math.PI / 8);
+    arc.rotateZ(i * Math.PI / 8).translate(cane.x - 0.23, f + 1.3, cane.z);
+    P.add(arc, null, i % 2 ? red : 0xfffafa, M.paint);
+  }
+}
+
 export function buildBuildings(stat: ChunkedParts, makeFadeMat: () => THREE.MeshStandardMaterial, parent: THREE.Object3D, shadows: boolean): Map<number, FadeEntry> {
   const fades = new Map<number, FadeEntry>();
   for (let b of MAP.buildings) {
@@ -949,6 +1000,7 @@ export function buildBuildings(stat: ChunkedParts, makeFadeMat: () => THREE.Mesh
       case 'lighthouse': lighthouse(bb, P); break;
       case 'radar': radar(bb); break;
     }
+    if (winter && b.style !== 'lighthouse' && b.style !== 'radar') decoratePorch(bb);
     if (b.style !== 'lighthouse') groundAO(P.geos.slice(p0), bb.gmin + (bb.f - bb.gmin) * 0.5, 2.6, 0.34);
     if (b.accessible) {
       const g = U.merge();

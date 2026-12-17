@@ -20,6 +20,10 @@ export interface WeaponDef {
 export const BALANCE = {
   tickRate: 20,
   fighters: 32,
+  apocalypse: {
+    survivors: 8, hordeSpeedMul: 1.35, hordeHp: 45, biteDamage: 16, biteRange: 1.55,
+    biteInterval: 0.8, infectDelay: 3, durationSeconds: 240, firstWait: 5, blizzardSpeedMul: 0.68,
+  },
   fighter: {
     maxHp: 100,
     maxArmor: 50,

@@ -2,6 +2,10 @@
 // The simulation is authoritative and runs on the XZ plane (y = up, north = -z).
 // It is written so it can later be moved unchanged into a Node authoritative server.
 
+export type GameMode = 'solo' | 'squads' | 'apocalypse';
+/** The arena reserves this variant outside the normal join configuration range (0..7). */
+export const HORDE_TINT = 8;
+
 export interface Vec2 { x: number; z: number }
 
 export type CharacterId = 'ranger' | 'rogue' | 'cluck' | 'phantom' | 'boss' | 'hopper';
@@ -47,6 +51,9 @@ export interface Cosmetics {
 }
 
 export interface FighterState {
+  teamId: number;
+  faction: 'survivor' | 'horde' | null;
+  role: 'fighter' | 'horde';
   id: number;
   name: string;
   owner: OwnerKind;
@@ -115,7 +122,7 @@ export interface ZoneState {
 export type GameEvent =
   | { t: 'shot'; shooter: number; from: Vec2; to: Vec2; weapon: WeaponKind; hit: number | null }
   | { t: 'damage'; target: number; source: number; armorDmg: number; hpDmg: number; at: Vec2 }
-  | { t: 'elim'; victim: number; killer: number | null; weapon: WeaponKind | 'zone' }
+  | { t: 'elim'; victim: number; killer: number | null; weapon: WeaponKind | 'zone' | 'bite' }
   | { t: 'pickup'; fighter: number; loot: LootItem }
   | { t: 'reload'; fighter: number }
   | { t: 'empty'; fighter: number }
@@ -127,6 +134,8 @@ export type GameEvent =
   | { t: 'winner'; fighter: number };
 
 export interface MatchSnapshot {
+  mode: GameMode;
+  winnerTeam: number | null;
   matchNumber: number;
   phase: MatchPhase;
   phaseTime: number; // seconds remaining in current phase (lobby/prep/deploy/results), else 0
@@ -141,6 +150,7 @@ export interface MatchSnapshot {
 }
 
 export interface MatchResult {
+  teamId: number;
   fighterId: number;
   name: string;
   character: CharacterId;

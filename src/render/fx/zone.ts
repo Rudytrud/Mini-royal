@@ -50,6 +50,7 @@ function polarGrid(angSeg: number, radSeg: number): THREE.BufferGeometry {
 }
 
 export class ZoneView {
+  private whiteout = { value: 0 };
   readonly group = new THREE.Group();
   private curtain: THREE.Mesh;
   private cMat: THREE.ShaderMaterial;
@@ -67,10 +68,10 @@ export class ZoneView {
     cg.translate(0, 0.5, 0);
     this.cMat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
-      uniforms: { uTime: { value: 0 }, uR: { value: 190 }, uH: { value: H } },
+      uniforms: { uWinter: this.whiteout, uTime: { value: 0 }, uR: { value: 190 }, uH: { value: H } },
       vertexShader: `varying vec2 vUv; varying vec3 vW; varying vec3 vN; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }`,
       fragmentShader: `
-        varying vec2 vUv; varying vec3 vW; uniform float uTime; uniform float uR; uniform sampler2D uH;
+        varying vec2 vUv; varying vec3 vW; uniform float uTime, uWinter; uniform float uR; uniform sampler2D uH;
         float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
         float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
           return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
@@ -100,27 +101,27 @@ export class ZoneView {
           float a = (0.07 + f * 0.1 + streak * 0.18 + hexL * 0.22 + stripes) * fade + fres * 0.2 * fade + glowBase;
           col += vec3(1.0, 0.6, 0.25) * hexL * 0.6 * fade;
           col += vec3(1.0, 0.75, 0.4) * edge * 1.4;
-          gl_FragColor = vec4(col * (1.0 + streak * 0.5), clamp(a + edge, 0.0, 0.9));
+          gl_FragColor = vec4(mix(col, vec3(0.78,0.94,1.0), uWinter) * (1.0 + streak * 0.5), clamp(a + edge, 0.0, 0.9));
         }`,
     });
     this.curtain = new THREE.Mesh(cg, this.cMat);
     this.curtain.frustumCulled = false; this.curtain.renderOrder = 9;
     this.tMat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-      uniforms: { uH: { value: H }, uC: { value: new THREE.Vector2() }, uR: { value: 190 }, uSpan: { value: 520 }, uPow: { value: 2.2 }, uLift: { value: 0.3 }, uTime: { value: 0 } },
+      uniforms: { uWinter: this.whiteout, uH: { value: H }, uC: { value: new THREE.Vector2() }, uR: { value: 190 }, uSpan: { value: 520 }, uPow: { value: 2.2 }, uLift: { value: 0.3 }, uTime: { value: 0 } },
       vertexShader: DRAPE_VS,
-      fragmentShader: `varying float vT; varying vec2 vW; varying float vD; uniform float uTime;
+      fragmentShader: `varying float vT; varying vec2 vW; varying float vD; uniform float uTime, uWinter;
         void main(){ float edge = exp(-vD * 0.4);
           // darken the storm side; warm glow only right next to the wall
-          gl_FragColor = vec4(mix(vec3(0.1, 0.04, 0.05), vec3(0.9, 0.3, 0.08), edge), 0.34 + edge * 0.1); }`,
+          gl_FragColor = vec4(mix(mix(vec3(0.1, 0.04, 0.05), vec3(0.9, 0.3, 0.08), edge), vec3(0.66,0.84,1.),uWinter), 0.34 + edge * 0.1); }`,
     });
     this.tint = new THREE.Mesh(polarGrid(quality === 'low' ? 128 : 256, quality === 'low' ? 24 : 40), this.tMat);
     this.tint.frustumCulled = false; this.tint.renderOrder = 2;
     this.rMat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
-      uniforms: { uH: { value: H }, uC: { value: new THREE.Vector2() }, uR: { value: 100 }, uSpan: { value: 0.9 }, uPow: { value: 1 }, uLift: { value: 0.35 }, uTime: { value: 0 } },
+      uniforms: { uWinter: this.whiteout, uH: { value: H }, uC: { value: new THREE.Vector2() }, uR: { value: 100 }, uSpan: { value: 0.9 }, uPow: { value: 1 }, uLift: { value: 0.35 }, uTime: { value: 0 } },
       vertexShader: DRAPE_VS.replace('float r = max(0.0, uR + vD);', 'float r = max(0.0, uR + (aT - 0.5) * uSpan);'),
-      fragmentShader: `varying float vT; varying vec2 vW; uniform float uTime;
+      fragmentShader: `varying float vT; varying vec2 vW; uniform float uTime, uWinter;
         void main(){ float e = 1.0 - abs(vT - 0.5) * 2.0; float pulse = 0.75 + 0.25 * sin(uTime * 3.0);
           gl_FragColor = vec4(mix(vec3(1.0, 0.82, 0.4), vec3(1.0), e) * 1.2, e * 0.85 * pulse); }`,
     });
@@ -128,21 +129,22 @@ export class ZoneView {
     this.ring.frustumCulled = false; this.ring.renderOrder = 3;
     this.iMat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
-      uniforms: { uH: { value: H }, uC: { value: new THREE.Vector2() }, uR: { value: 190 }, uSpan: { value: 5 }, uPow: { value: 1 }, uLift: { value: 0.32 }, uTime: { value: 0 } },
+      uniforms: { uWinter: this.whiteout, uH: { value: H }, uC: { value: new THREE.Vector2() }, uR: { value: 190 }, uSpan: { value: 5 }, uPow: { value: 1 }, uLift: { value: 0.32 }, uTime: { value: 0 } },
       vertexShader: DRAPE_VS.replace('float r = max(0.0, uR + vD);', 'float r = max(0.0, uR - uSpan + aT * uSpan);'),
-      fragmentShader: `varying float vT; varying vec2 vW; uniform float uTime; uniform vec2 uC; uniform float uR;
+      fragmentShader: `varying float vT; varying vec2 vW; uniform float uTime, uWinter; uniform vec2 uC; uniform float uR;
         void main(){
           float ang = atan(vW.y - uC.y, vW.x - uC.x) * uR;      // meters along the edge
           float chev = smoothstep(0.35, 0.5, abs(fract(ang * 0.3 + abs(vT - 0.5) * 0.6 - uTime * 0.4) - 0.5));
           float a = pow(vT, 2.2) * 0.5 + chev * vT * 0.22;
-          gl_FragColor = vec4(mix(vec3(1.0, 0.35, 0.08), vec3(1.0, 0.75, 0.35), chev), a); }`,
+          gl_FragColor = vec4(mix(mix(vec3(1.0, 0.35, 0.08), vec3(1.0, 0.75, 0.35), chev), vec3(0.8,0.95,1.),uWinter), a); }`,
     });
     this.inner = new THREE.Mesh(polarGrid(quality === 'low' ? 192 : 320, 4), this.iMat);
     this.inner.frustumCulled = false; this.inner.renderOrder = 3;
     this.group.add(this.tint, this.inner, this.ring, this.curtain);
   }
 
-  set(z: ZoneState) {
+  set(z: ZoneState, blizzard = false) {
+    this.whiteout.value = blizzard ? 1 : 0;
     this.curtain.visible = z.radius > 0.3;
     this.curtain.position.set(z.center.x, -6, z.center.z);
     this.curtain.scale.set(Math.max(0.3, z.radius), 64, Math.max(0.3, z.radius));

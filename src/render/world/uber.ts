@@ -1,3 +1,4 @@
+import { winter } from '../../shared/theme';
 // Shared vertex-colour + procedural-pattern material for all merged static geometry and props.
 // The per-vertex attribute `aMat` selects a world-space pattern (plaster, planks, roof tiles,
 // corrugated metal, masonry, concrete, glass...) with bump-mapped normals, so the entire island's
@@ -222,6 +223,10 @@ ${opts.cards ? `if (floor(vMat + 0.5) != 22.0) { diffuseColor = vec4(diffuse * v
   }
   pat = mix(0.95, pat, aa);
   col *= pat;
+  ${winter ? `if (m == 3.0 || m == 4.0 || m == 16.0 || m == 17.0) {
+    float dusting = smoothstep(0.54, 0.98, wn.y + 0.5 * (nM - 0.5) + 0.24 * (nF - 0.5));
+    col = mix(col, vec3(0.76, 0.84, 0.93) * (0.88 + nD * 0.18), dusting * 0.85);
+  }` : ''}
   diffuseColor.rgb = col;
   pBump *= aa;
 }

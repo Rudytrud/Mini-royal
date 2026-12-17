@@ -1,12 +1,13 @@
 // Shared context handed to every screen.
 import type { ArenaLink } from '../render/contracts';
-import type { GameEvent, MatchSnapshot } from '../shared/types';
+import type { GameMode, GameEvent, MatchSnapshot } from '../shared/types';
 import type { AudioManager } from '../audio/audio';
 import type { Profile, Settings } from './store';
 import type { ScreenId, UIOptions } from './types';
 
 export interface Ctx {
   link: ArenaLink;
+  gameMode: GameMode;
   opts: UIOptions;
   settings: Settings;
   profile: Profile;

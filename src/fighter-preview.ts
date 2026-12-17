@@ -1,3 +1,4 @@
+import { winter } from './shared/theme';
 // Rotating 3D fighter preview for menu/lobby/results cards. One shared offscreen renderer
 // draws every mounted preview into its own 2D canvas (cheap: only visible previews render).
 import * as THREE from 'three';
@@ -57,7 +58,7 @@ export function mountFighterPreview(el: HTMLElement, cosmetics: Cosmetics): Figh
   scene.add(new THREE.HemisphereLight(0xfff1dc, 0x2a3550, 1.6));
   const key = new THREE.DirectionalLight(0xffe2b8, 2.6); key.position.set(2.5, 4, 3); scene.add(key);
   const rim = new THREE.DirectionalLight(0x7fc8ff, 1.6); rim.position.set(-3, 2.5, -3); scene.add(rim);
-  const cam = new THREE.PerspectiveCamera(28, 1, 0.1, 50); cam.position.set(0, 1.25, 4.6); cam.lookAt(0, 0.92, 0);
+  const cam = new THREE.PerspectiveCamera(28, 1, 0.1, 50); cam.position.set(0, 1.25, winter ? 5.1 : 4.6); cam.lookAt(0, winter ? 1.08 : 0.92, 0);
   const m: Mounted = { el, canvas, scene, cam, model: null, t: 0, mixer: null, key: '', alive: true, yaw: 0.4 };
   if (el.dataset.spin !== 'off') {
     let dragging = false;

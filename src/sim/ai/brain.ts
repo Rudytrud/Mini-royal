@@ -97,8 +97,28 @@ export class Brain {
   /** forget plans (used on control hand-over); fighter state is never touched */
   reset() { this.path = null; this.pathDest = null; this.goal = { kind: 'explore', pos: null }; this.target = -1; this.initialized = false; this.stuckN = 0; }
 
+  private hunt(world: AiWorld): FighterInput {
+    const me = world.self;
+    let prey: FighterState | undefined, nearest = Infinity;
+    for (const o of world.fighters) {
+      if (!o.alive || o.teamId === me.teamId) continue;
+      const d = dist(me.pos, o.pos);
+      if (d < nearest) { nearest = d; prey = o; }
+    }
+    this.target = prey?.id ?? -1;
+    const dx = prey ? prey.pos.x - me.pos.x : 0, dz = prey ? prey.pos.z - me.pos.z : 0;
+    const direct = prey && getNav().lineWalkable(me.pos.x, me.pos.z, prey.pos.x, prey.pos.z);
+    const dir = prey && !direct ? this.follow(me, prey.pos, world.paths) : null;
+    return {
+      seq: ++this.seq, moveX: dir?.x ?? dx / (nearest || 1), moveZ: dir?.z ?? dz / (nearest || 1),
+      aim: Math.atan2(dz, dx), fire: nearest <= BALANCE.apocalypse.biteRange + 0.4,
+      reload: false, dodge: false, interact: false, heal: false, shield: false, switchSlot: -1,
+    };
+  }
+
   update(world: AiWorld, dt: number): FighterInput {
     const me = world.self;
+    if (me.role === 'horde') return this.hunt(world);
     if (!this.initialized) { this.aimCur = me.aim; this.stuckX = me.pos.x; this.stuckZ = me.pos.z; this.stuckT = world.time; this.initialized = true; }
     this.senseEvents(world);
     this.visCheckT -= dt;
@@ -118,7 +138,7 @@ export class Brain {
     const me = world.self;
     this.visible.length = 0;
     for (const o of world.fighters) {
-      if (o.id === me.id || !o.alive) continue;
+      if (o.teamId === me.teamId || !o.alive) continue;
       if (!this.canSee(me, o)) { const m = this.mem.get(o.id); if (m) m.visible = false; continue; }
       this.see(o, world.time);
       this.visible.push(o.id);
@@ -144,10 +164,12 @@ export class Brain {
     for (const e of world.events) {
       if (e.t === 'damage' && e.target === me.id && e.source >= 0) {
         this.hurtAt = world.time; this.hurtBy = e.source;
-      } else if (e.t === 'shot' && e.shooter !== me.id) {
+      } else if (e.t === 'shot' && world.fighters[e.shooter].teamId !== me.teamId) {
         // hear shots nearby; being shot at reveals the shooter's position (tracer)
         const d = dist(e.from, me.pos);
-        if (d < AI.hearRange || e.hit === me.id) {
+        // A teammate hit by a tracer calls out its origin, even beyond hearing range.
+        const callout = world.mode === 'squads' && e.hit !== null && world.fighters[e.hit].teamId === me.teamId;
+        if (d < AI.hearRange || e.hit === me.id || callout) {
           let m = this.mem.get(e.shooter);
           if (!m) { m = { x: e.from.x, z: e.from.z, t: world.time, hp: 150, visible: false, firstSeen: world.time, reactAt: world.time + this.rng.range(AI.reactionMin, AI.reactionMax) + 0.15, roll: this.rng.next() }; this.mem.set(e.shooter, m); }
           else if (!m.visible) { m.x = e.from.x; m.z = e.from.z; m.t = world.time; }
@@ -308,6 +330,7 @@ export class Brain {
     let pick: GoalKind = 'explore', ps = -Infinity;
     for (const [k, s] of cand) { const v = s + this.rng.range(0, 0.05); if (v > ps) { ps = v; pick = k; } }
 
+    if (me.faction === 'survivor' && tm && this.hasAmmo(me) && pick !== 'zone') pick = 'engage';
     if (pick === 'engage' && this.unprovoked && cur !== 'engage') {
       const heat = this.heat(t);
       this.initiateAt = t + ((18 + 95 * (1 - heat)) / w.fight) * this.rng.range(0.7, 1.3);
@@ -327,6 +350,14 @@ export class Brain {
         break;
       case 'loot': g.pos = lt!.pos; g.lootId = lt!.lootId; g.crateId = lt!.crateId; break;
       case 'explore': g.pos = this.goal.kind === 'explore' && this.goal.pos && dist(this.goal.pos, me.pos) > 3 ? this.goal.pos : this.explorePoint(world, me); break;
+    }
+    if (world.mode === 'squads' && bestT < 0 && (pick === 'explore' || pick === 'hold' || pick === 'loot')) {
+      let x = 0, z = 0, n = 0;
+      for (const ally of world.fighters) if (ally.alive && ally.teamId === me.teamId) {
+        x += ally.pos.x; z += ally.pos.z; n++;
+      }
+      const center = { x: x / n, z: z / n };
+      if (dist(me.pos, center) > 12) { g.kind = 'explore'; g.pos = center; }
     }
     // keep a stable cover/retreat spot instead of re-rolling every think
     if ((pick === 'cover' || pick === 'retreat') && cur === pick && this.goal.pos && (this.goal.until ?? 0) > t) { g.pos = this.goal.pos; g.until = this.goal.until; }

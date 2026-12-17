@@ -1,3 +1,4 @@
+import { palette, winter } from '../../shared/theme';
 // Terrain: chunked height-field mesh built from heightAt(), a baked splat atlas (sand/dirt/rock/
 // gravel/cobble/concrete/fields/AO) and a custom MeshStandardMaterial splat shader; plus road
 // ribbons (asphalt with edge/centre lines, dirt tracks with ruts) conforming to the terrain.
@@ -181,6 +182,19 @@ export function buildSplat(): SplatData {
     C[k * 4 + 3] = dry * 255;
     D[k * 4] = bank * 255; D[k * 4 + 1] = cliffM * 255; D[k * 4 + 2] = beachM * 255; D[k * 4 + 3] = 255;
   }
+  // Packed, uneven paths immediately around each building, including rural structures.
+  if (winter) for (const b of MAP.buildings) {
+    const rx = b.w / 2, rz = b.d / 2;
+    for (let z = Math.floor(b.z - rz - 4); z <= b.z + rz + 4; z++) {
+      for (let x = Math.floor(b.x - rx - 4); x <= b.x + rx + 4; x++) {
+        const k = ((z + EXT) * N + x + EXT) * 4;
+        const d = Math.hypot(Math.max(0, Math.abs(x - b.x) - rx), Math.max(0, Math.abs(z - b.z) - rz));
+        const slush = smooth(3.7, 1.3, d + sampleNoise(x * 0.23, z * 0.23, 1));
+        A[k + 1] = Math.max(A[k + 1], slush * 255);
+        C[k + 2] *= 1 - slush;
+      }
+    }
+  }
   // --- ambient occlusion stamps (contact darkening around buildings, props, trees)
   const stampRect = (x0: number, x1: number, z0: number, z1: number, pad: number, k: number) => {
     for (let z = Math.floor(z0 - pad); z <= Math.ceil(z1 + pad); z++) for (let x = Math.floor(x0 - pad); x <= Math.ceil(x1 + pad); x++) {
@@ -263,10 +277,15 @@ export function grassAt(x: number, z: number): number {
 
 // palette (sRGB hex, converted to linear by THREE.Color)
 export const PAL = {
-  grass1: 0x5a8526, grass2: 0x7fa137, dry: 0xa7a04c, dirt: 0x86705a, sand: 0xdcc28e, wetSand: 0x9c8a66,
+  grass1: winter ? palette.snow.drift : palette.snow.shade, grass2: palette.snow.surface, dry: palette.snow.drift, dirt: 0x86705a, sand: 0xdcc28e, wetSand: 0x9c8a66,
   rock: 0xa89d8b, rock2: 0x82786a, gravel: 0x958b7c, cobble: 0x9e917e, concrete: 0x8f8b83,
   meadow: 0x93ad48, clover: 0x47712a, moss: 0x6e8a3a, mortar: 0x5f564b,
   stubble: 0xc9ad5a, crop: 0x5f8a2a, wheat: 0xd8b456, mud: 0x5e4a36,
+  ...(winter ? {
+    meadow: palette.snow.surface, clover: palette.snow.shade, moss: 0x758f91, sand: 0xd1dce2,
+    rock: 0x8895aa, rock2: 0x59697a, dirt: 0x816659, gravel: 0x84746b,
+    crop: 0xb4c6d6, wheat: 0xede7d9, stubble: 0xc6d2de,
+  } : {}),
 };
 
 export function terrainMaterial(q: Quality = 'high'): THREE.MeshStandardMaterial {
@@ -319,6 +338,7 @@ float tRough = 0.95; float tBump = 0.0; vec3 tEmis = vec3(0.0);
   g = mix(g, c_dry * 0.95, smoothstep(0.62, 0.85, mac2 * 0.6 + nP * 0.4) * 0.14);
   g *= 0.86 + 0.24 * nD * mix(1.0, nX, 0.5 * aaF);
   g *= mix(1.0, 0.86 + 0.22 * smoothstep(0.1, 0.6, cel2), 0.55 * aaF);
+  ${winter ? 'g = mix(g, c_clover, smoothstep(0.003, 0.12, 1.0 - normalize(vWNrm).y) * 0.85);' : ''}
   vec3 col = g; float bump = nD * 0.5 + nX * 0.4 * aaF; tRough = 0.93;
   // fields
   float fld = smoothstep(0.35, 0.65, C.r);
@@ -634,7 +654,7 @@ function resample(pts: { x: number; z: number }[], stepLen: number) {
 export function roadMaterial(): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   const rects = MAP.buildings.map((b) => new THREE.Vector4(b.x, b.z, b.w / 2 + 0.25, b.d / 2 + 0.25));
-  const u = { uRects: { value: rects }, uNoise: shared.uNoise, cAsph: { value: new THREE.Color(0x56575a) }, cLine: { value: new THREE.Color(0xe8e2d0) }, cYel: { value: new THREE.Color(0xe0b54a) }, cDirt: { value: new THREE.Color(0x8a6844) }, cGrass: { value: new THREE.Color(0x7c9433) } };
+  const u = { uRects: { value: rects }, uNoise: shared.uNoise, cAsph: { value: new THREE.Color(0x56575a) }, cLine: { value: new THREE.Color(0xe8e2d0) }, cYel: { value: new THREE.Color(0xe0b54a) }, cDirt: { value: new THREE.Color(0x8a6844) }, cGrass: { value: new THREE.Color(winter ? palette.snow.shade : 0x7c9433) } };
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader

@@ -1,3 +1,4 @@
+import { palette, winter } from '../../shared/theme';
 // Sea + river: one opaque water plane at y=0 using MeshStandardMaterial (so it gets sun specular,
 // env reflections, fog and shadows) with depth tint from the baked terrain height texture,
 // animated normals, shoreline foam bands and rolling surf lines.
@@ -13,9 +14,9 @@ export function buildWater(parent: THREE.Object3D, q: Quality): THREE.Mesh {
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.07, metalness: 0.0 });
   const u = {
     tB: { value: s.texB }, tD: { value: s.texD }, tWN: { value: waterNormalTexture() }, uTime: shared.uTime, uNoise: shared.uNoise,
-    cShallow: { value: new THREE.Color(0x3fd1c8) }, cMid: { value: new THREE.Color(0x1a8aa2) }, cDeep: { value: new THREE.Color(0x14648c) },
-    cFar: { value: new THREE.Color(0x0b3f6e) }, cFoam: { value: new THREE.Color(0xf4f1e8) },
-    cRivS: { value: new THREE.Color(0x5f9f7e) }, cRivD: { value: new THREE.Color(0x2a6a5c) },
+    cShallow: { value: new THREE.Color(palette.water.shallow) }, cMid: { value: new THREE.Color(palette.water.mid) }, cDeep: { value: new THREE.Color(palette.water.deep) },
+    cFar: { value: new THREE.Color(palette.water.far) }, cFoam: { value: new THREE.Color(palette.water.foam) },
+    cRivS: { value: new THREE.Color(palette.water.river) }, cRivD: { value: new THREE.Color(palette.water.channel) },
     uIslets: { value: ISLETS.map((i) => new THREE.Vector3(i.x, i.z, i.r)) },
   };
   mat.onBeforeCompile = (sh) => {
@@ -76,6 +77,7 @@ float wFoam = 0.0; vec3 wN = vec3(0.0, 1.0, 0.0);`)
   float near = max(inside, 1.0 - smoothstep(4.0, 12.0, isl));
   float rivDamp = 1.0 - riv * 0.75;
   wFoam = clamp(shore * (0.65 + 0.5 * fn2) + band * 0.55 + surf * (0.8 + cliffK * 0.5), 0.0, 1.0) * near * rivDamp;
+  ${winter ? 'wFoam = max(wFoam, near * (1.0 - smoothstep(0.14, 0.48 + fn2 * 0.22, depth)));' : ''}
   vec3 fc = mix(cFoam, mix(cShallow, cFoam, 0.55), smoothstep(0.05, 0.6, depth));
   col = mix(col, fc, wFoam);
   diffuseColor.rgb = col;

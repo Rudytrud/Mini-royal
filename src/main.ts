@@ -1,3 +1,5 @@
+import { winter } from './shared/theme';
+import { createSnow } from './render/fx/snow';
 // Game entry: wires the local arena (authoritative sim in a Worker), renderer modules and UI.
 // index.html → mode 'game'; broadcast.html → mode 'broadcast' (16:9 auto-directed capture view).
 import * as THREE from 'three';
@@ -34,6 +36,7 @@ export async function boot(mode: 'game' | 'broadcast') {
   const world = await createWorld(ctx);
   setLoad(0.65, 'Suiting up fighters');
   const actors = await createActors(ctx);
+  const snow = winter ? createSnow(ctx) : null;
   const camera = createGameCamera(ctx);
   const director = createDirector();
   camera.setMode(mode === 'broadcast' ? 'broadcast' : 'menu');
@@ -112,6 +115,8 @@ export async function boot(mode: 'game' | 'broadcast') {
     const b = tf ? tf.inBuilding : -1;
     if (b !== roofFade) { roofFade = b; world.setRoofFade(b); }
     world.update(dt, camera.focus);
+    snow?.setWhiteout(snap.mode === 'apocalypse');
+    snow?.update(dt, camera.focus);
   });
 
   let qInit = false;
@@ -120,6 +125,7 @@ export async function boot(mode: 'game' | 'broadcast') {
   const ui = createUI({
     root: document.getElementById('ui')!,
     link,
+    onGameMode: (mode) => link.selectMode(mode),
     mode,
     initialScreen: mode === 'game' && asked === 'spectate' ? 'spectate' : undefined,
     screenToGround: (x, y) => {

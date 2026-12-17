@@ -124,7 +124,7 @@ export async function createActors(ctx: RenderContext): Promise<ActorsView> {
       }
       for (const [id, rig] of active) if (!seen.has(id)) { release(rig); active.delete(id); }
       loot.set(next.loot);
-      zone.set(next.zone);
+      zone.set(next.zone, next.mode === 'apocalypse');
       lastSnap = next;
     },
     onEvents(events: GameEvent[], snap: MatchSnapshot) {
@@ -196,10 +196,16 @@ export async function createActors(ctx: RenderContext): Promise<ActorsView> {
       let rn = 0;
       for (const rig of active.values()) {
         if (!rig.root.visible || rig.deadT >= 0 || rn >= 64) continue;
-        const me = rig.id === localId, sz = me ? 1.75 : 1.25;
+        const me = rig.id === localId;
+        const ally = !me && localId !== null && lastSnap?.fighters[localId]?.teamId === lastSnap?.fighters[rig.id]?.teamId;
+        if (rig.label.userData.ally !== ally) {
+          rig.label.userData.ally = ally;
+          (rig.label.material as THREE.SpriteMaterial).color.set(ally ? 0x32ffdb : 0xffffff);
+        }
+        const sz = me || ally ? 1.75 : 1.25;
         _rm.compose(_rp.copy(rig.root.position).setY(rig.root.position.y + 0.05), _rq, _rs.set(sz, 1, sz));
         rings.setMatrixAt(rn, _rm);
-        rings.setColorAt(rn, me ? _rcol.copy(RING_LOCAL) : _rcol.copy(RING_OTHER).multiplyScalar(0.55));
+        rings.setColorAt(rn, me ? _rcol.copy(RING_LOCAL) : ally ? _rcol.set(0x32ffdb) : _rcol.copy(RING_OTHER).multiplyScalar(0.55));
         rn++;
       }
       rings.count = rn;

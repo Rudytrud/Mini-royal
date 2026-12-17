@@ -1,3 +1,5 @@
+import type { GameMode } from '../shared/types';
+import { resolveMode } from '../shared/features';
 // Runs the authoritative MatchController on a fixed-step clock and emits one message per tick.
 // Used inside the Web Worker (arena.worker.ts) and, as a fallback, directly on the main thread.
 // Pure TS (no DOM) — the same loop can run in Node for a future server.
@@ -9,6 +11,7 @@ import { getNav } from '../sim/nav';
 
 export type HostCommand =
   | { t: 'join'; cfg: JoinConfig }
+  | { t: 'mode'; mode: GameMode }
   | { t: 'leave' }
   | { t: 'input'; input: FighterInput }
   | { t: 'control'; mode: ControlMode }
@@ -45,6 +48,7 @@ export class ArenaHost {
   handle(c: HostCommand) {
     switch (c.t) {
       case 'join': this.mc.join(LOCAL, c.cfg); break;
+      case 'mode': this.mc.selectMode(resolveMode(c.mode)); break;
       case 'leave': this.mc.leave(LOCAL); break;
       case 'input': this.mc.input(LOCAL, c.input); break;
       case 'control': this.mc.setControl(LOCAL, c.mode); break;

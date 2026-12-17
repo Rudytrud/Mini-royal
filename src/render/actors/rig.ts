@@ -12,9 +12,9 @@ import { patchFighterMaterial, type DissolveUniforms } from './dissolve';
 
 const LOCO = ['Idle', 'Running_A', 'Running_Strafe_Left', 'Running_Strafe_Right', 'Walking_Backwards'] as const;
 type Loco = (typeof LOCO)[number];
-const OVERLAY = ['2H_Ranged_Aiming', '1H_Ranged_Aiming', '2H_Ranged_Reload', 'Use_Item', 'PickUp', 'Hit_A', 'Hit_B'] as const;
+const OVERLAY = ['2H_Ranged_Aiming', '1H_Ranged_Aiming', '2H_Ranged_Reload', 'Use_Item', 'PickUp', 'Hit_A', 'Hit_B', 'Unarmed_Melee_Attack_Punch_A'] as const;
 const FULL = ['Dodge_Forward', 'Dodge_Backward', 'Dodge_Left', 'Dodge_Right', 'Death_A', 'Death_B', 'Cheer', 'Idle'] as const;
-const ONCE = new Set(['2H_Ranged_Reload', 'PickUp', 'Hit_A', 'Hit_B', 'Dodge_Forward', 'Dodge_Backward', 'Dodge_Left', 'Dodge_Right', 'Death_A', 'Death_B']);
+const ONCE = new Set(['2H_Ranged_Reload', 'PickUp', 'Hit_A', 'Hit_B', 'Unarmed_Melee_Attack_Punch_A', 'Dodge_Forward', 'Dodge_Backward', 'Dodge_Left', 'Dodge_Right', 'Death_A', 'Death_B']);
 
 /** natural ground speed (m/s at MODEL_SCALE) of each locomotion clip at timeScale 1; measured at load */
 export const NATURAL_SPEED: Record<string, number> = { Running_A: 4.2, Running_Strafe_Left: 3.6, Running_Strafe_Right: 3.6, Walking_Backwards: 1.6 };
@@ -187,6 +187,7 @@ export class FighterRig {
     if (anim !== this.lastAnim) {
       if (anim === 'dodge') this.playFull(this.dodgeClip(ang, vx, vz), 0.5);
       else if (anim === 'victory') this.playFull('Cheer', 1e9);
+      else if (anim === 'shoot' && f.role === 'horde') this.playOverlay('Unarmed_Melee_Attack_Punch_A', 0.48, 1.5);
       else if (anim === 'pickup') this.playOverlay('PickUp', 0.7);
       else if (anim === 'reload') {
         const dur = Math.max(0.6, f.reloadT || 1.6);

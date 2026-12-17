@@ -1,3 +1,5 @@
+import { winter } from '../../shared/theme';
+import { modeCards } from '../modes';
 // Main menu (brief §21). World stays visible behind; Play is the dominant element.
 import type { MatchSnapshot } from '../../shared/types';
 import { h, frag, setText } from '../dom';
@@ -18,10 +20,7 @@ export function createMenu(c: Ctx): Screen {
   const plateName = h('b'); const plateLine = h('span');
   const plate = h('button', { class: 'mr-plate', type: 'button', onclick: () => c.go('lobby') }, plateName, plateLine, h('em', null, 'Change fighter'));
 
-  const facts = h('ul', { class: 'mr-facts mr-facts-strip' },
-    h('li', null, frag(ICON.users), h('b', null, '32'), h('span', null, 'fighters a match')),
-    h('li', null, frag(ICON.clock), h('b', null, '5 min'), h('span', null, 'per match')),
-    h('li', null, frag(ICON.bot), h('b', null, 'Humans + AI'), h('span', null, 'in every match')));
+  const modes = modeCards(c);
 
   const el = h('section', { class: 'mr-screen mr-menu' },
     h('div', { class: 'mr-menu-scrim' }),
@@ -36,8 +35,8 @@ export function createMenu(c: Ctx): Screen {
           nav(ICON.gear, 'Settings', () => c.openSettings())),
       ),
     ),
-    h('div', { class: 'mr-menu-top' }, status),
-    h('div', { class: 'mr-pedestal mr-menu-pedestal' }), previewEl, plate, facts,
+    h('div', { class: 'mr-menu-top' }, winter && h('b', { class: 'mr-edition' }, 'Christmas Edition'), status),
+    h('div', { class: 'mr-pedestal mr-menu-pedestal' }), previewEl, plate, modes.el,
   );
 
   let preview: FighterPreviewHandle | void = undefined;
@@ -45,6 +44,7 @@ export function createMenu(c: Ctx): Screen {
   return {
     el,
     enter() {
+      modes.sync();
       const m = fighterMeta(c.profile.cosmetics.character);
       setText(plateName, m.name); setText(plateLine, m.line);
       setText(who, `Playing as ${c.profile.name}, ${m.name}, ${c.profile.control === 'ai' ? 'autonomous' : 'manual'} control`);

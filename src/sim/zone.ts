@@ -16,7 +16,7 @@ export class Zone {
   private stageT = 0; // time inside current stage
   done = false;
 
-  constructor(rng: Rng) {
+  constructor(rng: Rng, private firstWait: number = STAGES[0].wait) {
     const nav = getNav();
     const target = rng.pick(MAP.zoneCenters);
     let c: Vec2 = { x: 0, z: 0 }, R = BALANCE.zone.initialRadius;
@@ -41,7 +41,7 @@ export class Zone {
     this.state = {
       center: { ...this.startCenter }, radius: this.startRadius,
       nextCenter: { ...this.centers[0] }, nextRadius: STAGES[0].radius,
-      stage: 0, shrinking: false, timeToNext: STAGES[0].wait, dps: STAGES[0].dps,
+      stage: 0, shrinking: false, timeToNext: this.firstWait, dps: STAGES[0].dps,
     };
   }
 
@@ -49,20 +49,21 @@ export class Zone {
   step(dt: number): boolean {
     if (this.done) return false;
     const z = this.state, st = STAGES[z.stage];
+    const wait = z.stage === 0 ? this.firstWait : st.wait;
     this.stageT += dt;
     let changed = false;
     if (!z.shrinking) {
-      z.timeToNext = Math.max(0, st.wait - this.stageT);
-      if (this.stageT >= st.wait) { z.shrinking = true; changed = true; z.timeToNext = st.shrink; }
+      z.timeToNext = Math.max(0, wait - this.stageT);
+      if (this.stageT >= wait) { z.shrinking = true; changed = true; z.timeToNext = st.shrink; }
     }
     if (z.shrinking) {
-      const k = Math.min(1, (this.stageT - st.wait) / st.shrink);
+      const k = Math.min(1, (this.stageT - wait) / st.shrink);
       const from = z.stage === 0 ? this.startCenter : this.centers[z.stage - 1];
       const fromR = z.stage === 0 ? this.startRadius : STAGES[z.stage - 1].radius;
       const to = this.centers[z.stage];
       z.center.x = from.x + (to.x - from.x) * k; z.center.z = from.z + (to.z - from.z) * k;
       z.radius = fromR + (st.radius - fromR) * k;
-      z.timeToNext = Math.max(0, st.wait + st.shrink - this.stageT);
+      z.timeToNext = Math.max(0, wait + st.shrink - this.stageT);
       if (k >= 1) {
         if (z.stage < STAGES.length - 1) {
           z.stage++; this.stageT = 0; z.shrinking = false;

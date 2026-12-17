@@ -1,3 +1,4 @@
+import { palette } from '../../shared/theme';
 // Golden-hour sky dome (gradient + sun glow + soft procedural clouds), sun + hemisphere lights,
 // PMREM environment from the sky (so metals, glass and water reflect the sky), and distance haze.
 import * as THREE from 'three';
@@ -5,11 +6,11 @@ import type { RenderContext } from '../contracts';
 import { shared } from './uber';
 
 export const SKY = {
-  zenith: new THREE.Color(0x2a5fae),
-  mid: new THREE.Color(0x86b4e8),
-  horizon: new THREE.Color(0xffc488),
-  haze: new THREE.Color(0xf0bf94),
-  sun: new THREE.Color(0xffc480),
+  zenith: new THREE.Color(palette.sky.zenith),
+  mid: new THREE.Color(palette.sky.mid),
+  horizon: new THREE.Color(palette.sky.horizon),
+  haze: new THREE.Color(palette.sky.haze),
+  sun: new THREE.Color(palette.light.sun),
 };
 
 function skyMaterial(sunTo: THREE.Vector3, clouds: boolean): THREE.ShaderMaterial {
@@ -71,7 +72,7 @@ export function buildSky(ctx: RenderContext, parent: THREE.Object3D): SkyRig {
   const envScene = new THREE.Scene();
   const envDome = new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), skyMaterial(sunTo, false));
   // ground hemisphere tint for the env (warm earth below horizon)
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(100, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x6b5a3a }));
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(100, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: palette.light.ground }));
   ground.position.y = -3;
   envScene.add(envDome, ground);
   const rt = pm.fromScene(envScene, 0.02);
@@ -79,7 +80,7 @@ export function buildSky(ctx: RenderContext, parent: THREE.Object3D): SkyRig {
   (scene as any).environmentIntensity = 0.4;
   pm.dispose();
 
-  const sun = new THREE.DirectionalLight(SKY.sun, 3.5);
+  const sun = new THREE.DirectionalLight(SKY.sun, palette.light.strength);
   sun.name = 'sun';
   sun.castShadow = quality !== 'low';
   const ext = quality === 'high' ? 46 : 38;
@@ -93,7 +94,7 @@ export function buildSky(ctx: RenderContext, parent: THREE.Object3D): SkyRig {
     (sun.shadow as any).intensity = 0.86; // a touch of bounce light inside shadows
   }
   parent.add(sun, sun.target);
-  const hemi = new THREE.HemisphereLight(0xb4d0f4, 0x7a6243, 0.95);
+  const hemi = new THREE.HemisphereLight(palette.light.fill, palette.light.bounce, 0.95);
   parent.add(hemi);
 
   const fog = new THREE.Fog(SKY.haze.getHex(), 140, 900);

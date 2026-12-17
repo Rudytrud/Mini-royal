@@ -82,7 +82,7 @@ function terrainPatch(cx: number, cz: number, size: number, seg: number) {
 let nextLootId = 1;
 function mkFighter(id: number, character: CharacterId, x: number, z: number, opts: Partial<FighterState> = {}): FighterState {
   return {
-    id, name: opts.name ?? FIGHTER_BY_ID[character].label, owner: id === 0 ? 'human' : 'filler', control: id === 0 ? 'manual' : 'ai', personality: 'balanced',
+    id, teamId: id, role: 'fighter', faction: null, name: opts.name ?? FIGHTER_BY_ID[character].label, owner: id === 0 ? 'human' : 'filler', control: id === 0 ? 'manual' : 'ai', personality: 'balanced',
     cosmetics: { character, tint: 0, backpack: 0, ...(opts.cosmetics ?? {}) },
     pos: { x, z }, vel: { x: 0, z: 0 }, facing: Math.PI / 2, aim: Math.PI / 2, hp: 100, armor: 50, alive: true,
     weapons: [{ kind: 'rifle', rarity: 'epic', mag: 30 }, null], activeSlot: 0, ammo: { light: 60, shells: 10, medium: 90 }, medkits: 1, shields: 1,
@@ -91,7 +91,7 @@ function mkFighter(id: number, character: CharacterId, x: number, z: number, opt
   } as FighterState;
 }
 function mkSnap(fighters: FighterState[], loot: LootItem[], zone: MatchSnapshot['zone'], time: number): MatchSnapshot {
-  return { matchNumber: 1, phase: 'battle', phaseTime: 0, time, fighters, loot, openedCrates: [], zone, aliveCount: fighters.filter((f) => f.alive).length, humanCount: 1, winner: null };
+  return { mode: 'solo', winnerTeam: null, matchNumber: 1, phase: 'battle', phaseTime: 0, time, fighters, loot, openedCrates: [], zone, aliveCount: fighters.filter((f) => f.alive).length, humanCount: 1, winner: null };
 }
 const clone = (s: MatchSnapshot): MatchSnapshot => JSON.parse(JSON.stringify(s));
 

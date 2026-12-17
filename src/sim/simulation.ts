@@ -1,3 +1,5 @@
+import { HORDE_TINT, type GameMode } from '../shared/types';
+import { resolveMode } from '../shared/features';
 // Authoritative fixed-step simulation of ONE match (battle phase). Pure TS, no DOM — runs in Node or a Worker.
 // Lifecycle (lobby/prep/results...) lives in match.ts.
 import { BALANCE } from '../shared/balance';
@@ -8,7 +10,7 @@ import type {
   MatchResult, MatchSnapshot, OwnerKind, Personality, Vec2, WeaponInstance, ZoneState,
 } from '../shared/types';
 import { SIM } from './config';
-import { moveDisc, settle, rayCircle } from './geom';
+import { moveDisc, overlapsCollider, terrainOk, rayCircle } from './geom';
 import { LootFactory, generateFloorLoot, crateLoot } from './loot';
 import { Zone } from './zone';
 import { Brain } from './ai/brain';
@@ -16,6 +18,7 @@ import { PathContext } from './nav';
 import type { AiWorld, HeardShot } from './ai/world';
 import { sanitizeName } from './names';
 
+const A = BALANCE.apocalypse;
 const F = BALANCE.fighter;
 const W = BALANCE.weapons;
 const RAR = BALANCE.rarity;
@@ -70,6 +73,8 @@ export interface SimStats {
 function finite(v: unknown, d = 0): number { return typeof v === 'number' && Number.isFinite(v) ? v : d; }
 
 export class Simulation {
+  readonly mode: GameMode;
+  winnerTeam: number | null = null;
   readonly seed: number;
   readonly matchNumber: number;
   readonly fighters: FighterState[] = [];
@@ -93,23 +98,39 @@ export class Simulation {
   private crateOpen = new Set<number>();
   private deathCause = new Map<number, number>();
 
-  constructor(opts: { seed: number; matchNumber: number; roster: RosterEntry[] }) {
+  constructor(opts: { mode?: GameMode; seed: number; matchNumber: number; roster: RosterEntry[] }) {
+    this.mode = resolveMode(opts.mode);
     this.seed = opts.seed >>> 0;
     this.matchNumber = opts.matchNumber;
     this.rng = new Rng(this.seed ^ 0x9e3779b9);
     const lootRng = new Rng(this.seed ^ 0x51ed270b);
     this.fac = new LootFactory(lootRng);
     this.loot = generateFloorLoot(lootRng, this.fac);
-    this.zone = new Zone(new Rng(this.seed ^ 0x2545f491));
+    this.zone = new Zone(new Rng(this.seed ^ 0x2545f491), this.mode === 'apocalypse' ? A.firstWait : undefined);
     const spawnRng = new Rng(this.seed ^ 0x1b873593);
     const spawns = spawnRng.shuffle(MAP.spawns.slice()).slice(0, opts.roster.length);
-    opts.roster.forEach((r, id) => {
-      const sp = spawns[id % spawns.length];
+    // A caller can also supply an unsorted roster directly, outside MatchController.
+    const roster = this.mode === 'solo' ? opts.roster : [...opts.roster].sort((a, b) => Number(b.owner === 'human') - Number(a.owner === 'human'));
+    roster.forEach((r, id) => {
+      const squad = Math.floor(id / 4);
+      const apocalypse = this.mode === 'apocalypse';
+      const teamId = this.mode === 'squads' ? squad : apocalypse ? Number(id >= A.survivors) : id;
+      const sp = { ...spawns[(this.mode === 'squads' ? squad : id) % spawns.length] };
+      if (this.mode === 'squads' && id % 4) {
+        const angle = id % 4 * Math.PI * 2 / 3;
+        for (let radius = 2.5; radius >= 1; radius -= 0.25) {
+          const x = sp.x + Math.cos(angle) * radius, z = sp.z + Math.sin(angle) * radius;
+          if (!terrainOk(x, z) || overlapsCollider(x, z, F.radius)) continue;
+          sp.x = x; sp.z = z;
+          break;
+        }
+      }
       const sw = BALANCE.loot.startWeapon;
       const weapons: (WeaponInstance | null)[] = new Array(BALANCE.inventory.weaponSlots).fill(null);
       weapons[0] = { kind: sw.kind, rarity: sw.rarity, mag: W[sw.kind].magSize };
       const face = Math.atan2(-sp.z, -sp.x);
       this.fighters.push({
+        teamId, role: 'fighter', faction: apocalypse ? 'survivor' : null,
         id, name: r.owner === 'human' ? sanitizeName(r.name) : r.name, owner: r.owner, control: r.control,
         personality: r.personality, cosmetics: { ...r.cosmetics },
         pos: { x: sp.x, z: sp.z }, vel: { x: 0, z: 0 }, facing: face, aim: face,
@@ -120,13 +141,27 @@ export class Simulation {
         spawnProtectT: F.spawnProtect, hitFlashT: 0, anim: 'idle', inBuilding: insideBuilding(sp.x, sp.z),
         swapCandidate: null,
       } as SimFighterState);
+      if (apocalypse && teamId === 1) this.infect(this.fighters[id]);
       this.rt.push({
         pending: null, hold: { ...EMPTY_INPUT, aim: face }, lastSeq: 0, lastInputAt: 0, autoTakeover: false,
         controlCd: 0, interactCd: 0, emptyCd: 0, lastFireAt: -10, dropId: -1, dropAt: -10, dodgeX: 0, dodgeZ: 0,
         brain: new Brain(id, r.personality, (this.seed * 31 + id * 7919) >>> 0), clientId: r.clientId,
       });
     });
-    this.world = { time: 0, self: this.fighters[0], fighters: this.fighters, loot: this.loot, openedCrates: this.crateOpen, zone: this.zone.state, shots: this.shots, events: [], paths: new PathContext() };
+    this.world = { mode: this.mode, time: 0, self: this.fighters[0], fighters: this.fighters, loot: this.loot, openedCrates: this.crateOpen, zone: this.zone.state, shots: this.shots, events: [], paths: new PathContext() };
+  }
+
+  private infect(f: FighterState) {
+    f.role = f.faction = 'horde';
+    f.teamId = 1;
+    f.alive = true;
+    f.hp = A.hordeHp;
+    f.armor = f.fireCooldown = f.dodgeT = f.placement = 0;
+    f.eliminatedAt = -1;
+    f.weapons.fill(null);
+    f.ammo = { light: 0, shells: 0, medium: 0 };
+    f.cosmetics = { character: f.id % 2 ? 'ranger' : 'rogue', tint: HORDE_TINT, backpack: 0 };
+    if (f.owner === 'filler') f.name = (f.id % 2 ? 'Cursed Elf ' : 'Gingerbread ') + (f.id + 1);
   }
 
   get aliveCount(): number { let n = 0; for (const f of this.fighters) if (f.alive) n++; return n; }
@@ -192,6 +227,17 @@ export class Simulation {
     // drop old heard shots
     while (this.shots.length && this.time - this.shots[0].time > 1.2) this.shots.shift();
 
+    if (this.mode === 'apocalypse') {
+      for (const f of this.fighters) {
+        if (f.alive || f.faction !== 'survivor' || this.time - f.eliminatedAt + 1e-8 < A.infectDelay) continue;
+        this.infect(f);
+        const r = this.rt[f.id];
+        r.pending = null;
+        r.hold = { ...EMPTY_INPUT, aim: f.aim };
+        r.brain.reset();
+      }
+    }
+
     // 1. gather inputs (all AI sees the same start-of-tick state)
     const inputs: FighterInput[] = [];
     const ta = now();
@@ -236,15 +282,18 @@ export class Simulation {
     // 4. pickups, zone damage, timers
     for (const f of fs) {
       if (!f.alive) continue;
-      this.autoPickup(f, ev);
-      if (this.zone.outside(f.pos)) this.damage(f, null, this.zone.state.dps * dt, ev, true);
+      if (f.role !== 'horde') {
+        this.autoPickup(f, ev);
+        if (this.zone.outside(f.pos)) this.damage(f, null, this.zone.state.dps * dt, ev, true);
+        (f as SimFighterState).swapCandidate = this.weaponInReach(f)?.id ?? null;
+      }
       f.inBuilding = insideBuilding(f.pos.x, f.pos.z);
-      (f as SimFighterState).swapCandidate = this.weaponInReach(f)?.id ?? null;
       f.hitFlashT = Math.max(0, f.hitFlashT - dt);
     }
 
     // 5. eliminations (batched, so simultaneous deaths resolve deterministically)
     this.resolveDeaths(ev);
+    if (this.mode !== 'solo') this.checkTeams(ev);
     if (!this.ended && this.time >= BALANCE.match.hardLimit) this.hardLimit(ev);
     for (const f of fs) { f.anim = this.animOf(f); if (!f.alive) (f as SimFighterState).swapCandidate = null; }
     for (const e of ev) if (e.t === 'shot') this.shots.push({ time: this.time, shooter: e.shooter, from: e.from, to: e.to });
@@ -264,6 +313,27 @@ export class Simulation {
     const ml = Math.hypot(mx, mz); if (ml > 1) { mx /= ml; mz /= ml; }
     if (Number.isFinite(inp.aim)) f.aim = Math.atan2(Math.sin(inp.aim), Math.cos(inp.aim));
     f.facing = f.aim;
+
+    if (f.role === 'horde') {
+      const speed = F.speed * A.hordeSpeedMul;
+      f.vel.x = mx * speed; f.vel.z = mz * speed;
+      moveDisc(f.pos, f.vel.x * dt, f.vel.z * dt, F.radius);
+      if (inp.fire && f.fireCooldown <= 0) {
+        let victim: FighterState | undefined, range: number = A.biteRange;
+        for (const o of this.fighters) {
+          if (!o.alive || o.teamId === f.teamId) continue;
+          const dx = o.pos.x - f.pos.x, dz = o.pos.z - f.pos.z, d = Math.hypot(dx, dz);
+          if (d > range || dx * Math.cos(f.aim) + dz * Math.sin(f.aim) < 0) continue;
+          if (segmentBlocked(f.pos.x, f.pos.z, o.pos.x, o.pos.z) >= 0) continue;
+          victim = o; range = d;
+        }
+        if (victim) {
+          this.damage(victim, f, A.biteDamage, ev, false);
+          f.fireCooldown = A.biteInterval; r.lastFireAt = this.time;
+        }
+      }
+      return;
+    }
 
     // timers: reload
     if (f.reloadT > 0) {
@@ -328,6 +398,7 @@ export class Simulation {
       if (f.dodgeT <= 1e-6) f.dodgeT = 0;
     } else {
       let sp = F.speed;
+      if (f.faction === 'survivor' && this.zone.outside(f.pos)) sp *= A.blizzardSpeedMul;
       if (inp.fire && w) sp *= F.aimMoveSpeedMul;
       if (f.healT > 0) sp *= BALANCE.heal.moveMul;
       vx = mx * sp; vz = mz * sp;
@@ -361,7 +432,7 @@ export class Simulation {
       const maxD = wall < 0 ? def.range : wall;
       let hit = -1, hd = maxD;
       for (const o of this.fighters) {
-        if (!o.alive || o.id === f.id) continue;
+        if (!o.alive || o.teamId === f.teamId) continue;
         const t = rayCircle(ox, oz, ux, uz, hd, o.pos.x, o.pos.z, F.radius);
         if (t < hd) { hd = t; hit = o.id; }
       }
@@ -378,6 +449,7 @@ export class Simulation {
 
   /** armor absorbs before health (except zone damage, which ignores armor) */
   damage(t: FighterState, src: FighterState | null, amount: number, ev: GameEvent[], zone: boolean): void {
+    if (!zone && src && src.teamId === t.teamId && this.mode !== 'solo') return;
     if (!t.alive || t.hp <= 0 || amount <= 0) return;
     if (!zone && t.spawnProtectT > 0) return;
     let armorDmg = 0;
@@ -396,7 +468,9 @@ export class Simulation {
     if (dying.length >= alive) {
       // everyone left would die this tick: the deterministic tiebreak survives at 1 hp
       dying.sort(rankCmp);
-      const keep = dying.shift()!; keep.hp = 1; this.deathCause.delete(keep.id);
+      // A simultaneous faction wipe leaves no survivor to win the race against infection.
+      const horde = this.mode === 'apocalypse' ? dying.findIndex(f => f.role === 'horde') : -1;
+      const keep = dying.splice(Math.max(0, horde), 1)[0]; keep.hp = 1; this.deathCause.delete(keep.id);
     }
     // worst ranked eliminated first (gets the lower placement)
     dying.sort(rankCmp).reverse();
@@ -406,14 +480,26 @@ export class Simulation {
       v.alive = false; v.placement = alive--; v.eliminatedAt = this.time; v.healT = 0; v.healKind = null; v.reloadT = 0; v.vel.x = v.vel.z = 0;
       if (killer && killer.id !== v.id) killer.kills++;
       const kw = killer ? killer.weapons[killer.activeSlot] : null;
-      ev.push({ t: 'elim', victim: v.id, killer: killer && killer.id !== v.id ? killer.id : null, weapon: killer ? (kw ? kw.kind : 'pistol') : 'zone' });
+      ev.push({ t: 'elim', victim: v.id, killer: killer && killer.id !== v.id ? killer.id : null, weapon: killer?.role === 'horde' ? 'bite' : killer ? (kw ? kw.kind : 'pistol') : 'zone' });
       this.stats.elims++; if (!killer) this.stats.zoneElims++;
       this.dropAll(v);
     }
-    if (alive <= 1) {
+    if (this.mode === 'solo' && alive <= 1) {
       const w = this.fighters.find((f) => f.alive)!;
       this.finish(w, ev, 'last-alive');
     }
+  }
+
+  private checkTeams(ev: GameEvent[]) {
+    let first: FighterState | undefined, survivor: FighterState | undefined, mixed = false;
+    for (const f of this.fighters) {
+      if (!f.alive) continue;
+      first ??= f;
+      if (f.teamId !== first.teamId) mixed = true;
+      if (f.faction === 'survivor') survivor = f;
+    }
+    if (first && !mixed) this.finish(first, ev, 'last-alive');
+    else if (survivor && this.time + 1e-8 >= A.durationSeconds) this.finish(survivor, ev, 'hard-limit');
   }
 
   private hardLimit(ev: GameEvent[]) {
@@ -424,6 +510,16 @@ export class Simulation {
 
   private finish(w: FighterState, ev: GameEvent[], how: 'last-alive' | 'hard-limit') {
     this.ended = true; this.winner = w.id; w.placement = 1; this.stats.endedBy = how;
+    this.winnerTeam = w.teamId;
+    if (this.mode !== 'solo') {
+      // Rank squads by their last elimination. Break a timeout tie with the best living member.
+      const order = [...this.fighters].sort((a, b) => Number(b.alive) - Number(a.alive)
+        || b.eliminatedAt - a.eliminatedAt || rankCmp(a, b));
+      const teams = new Set([w.teamId]);
+      for (const f of order) teams.add(f.teamId);
+      const ranking = [...teams];
+      for (const f of this.fighters) f.placement = ranking.indexOf(f.teamId) + 1;
+    }
     ev.push({ t: 'winner', fighter: w.id });
   }
 
@@ -504,7 +600,7 @@ export class Simulation {
 
   private animOf(f: FighterState): FighterState['anim'] {
     if (!f.alive) return 'dead';
-    if (this.ended && f.id === this.winner) return 'victory';
+    if (this.ended && f.teamId === this.winnerTeam) return 'victory';
     if (f.dodgeT > 0) return 'dodge';
     if (f.reloadT > 0) return 'reload';
     if (f.healT > 0) return 'heal';
@@ -524,7 +620,7 @@ export class Simulation {
   snapshot(phase: MatchPhase, phaseTime: number, humanCount: number): MatchSnapshot {
     const z = this.zone.state;
     return {
-      matchNumber: this.matchNumber, phase, phaseTime, time: this.time,
+      mode: this.mode, winnerTeam: this.winnerTeam, matchNumber: this.matchNumber, phase, phaseTime, time: this.time,
       fighters: this.fighters.map(copyFighter),
       loot: this.loot, // replaced (never mutated) when it changes — safe to share
       openedCrates: this.openedCrates.slice(),
@@ -535,7 +631,7 @@ export class Simulation {
 
   results(): MatchResult[] {
     return this.fighters.map((f) => ({
-      fighterId: f.id, name: f.name, character: f.cosmetics.character, owner: f.owner, control: f.control,
+      teamId: f.teamId, fighterId: f.id, name: f.name, character: f.cosmetics.character, owner: f.owner, control: f.control,
       placement: f.placement || 1, kills: f.kills, survived: f.eliminatedAt >= 0 ? f.eliminatedAt : this.time, damage: Math.round(f.damageDealt),
     })).sort((a, b) => a.placement - b.placement);
   }

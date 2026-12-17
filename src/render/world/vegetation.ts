@@ -1,3 +1,4 @@
+import { palette, winter } from '../../shared/theme';
 // Vegetation: instanced broadleaf trees + pines (vertex wind sway) on MAP tree/pine colliders,
 // decorative bushes (low, walk-through), and a near-camera window of instanced grass tufts,
 // wheat and wildflowers that is refilled only when the focus crosses a cell boundary.
@@ -26,9 +27,10 @@ function colorize(g: THREE.BufferGeometry, fn: (x: number, y: number, z: number,
   return ng;
 }
 
-const LEAF_DARK = new THREE.Color(0x263d14), LEAF_LIGHT = new THREE.Color(0x86a238);
-const PINE_DARK = new THREE.Color(0x2b4d26), PINE_LIGHT = new THREE.Color(0x6a9248); // mid ~#3F6E34
-const BIRCH_DARK = new THREE.Color(0x3d5a1c), BIRCH_LIGHT = new THREE.Color(0xa9bf52);
+const frost = new THREE.Color(palette.snow.drift);
+const LEAF_DARK = new THREE.Color(winter ? 0x173736 : 0x263d14), LEAF_LIGHT = new THREE.Color(winter ? 0x54817a : 0x86a238);
+const PINE_DARK = new THREE.Color(winter ? 0x0c302c : 0x2b4d26), PINE_LIGHT = new THREE.Color(winter ? 0x265848 : 0x6a9248); // mid ~#3F6E34
+const BIRCH_DARK = new THREE.Color(winter ? 0x344959 : 0x3d5a1c), BIRCH_LIGHT = new THREE.Color(winter ? 0x729399 : 0xa9bf52);
 
 /** leaf-cluster atlas: left 28% opaque white (solids), right part = alpha-cut leaf cluster */
 let leafTex: THREE.CanvasTexture | null = null;
@@ -103,7 +105,7 @@ function broadleaf(seed: number, detail: number, poplar = false): THREE.BufferGe
   }
   const top = poplar ? trunkH + 5.8 : trunkH + 4.4, ctr = new THREE.Vector3(0, poplar ? trunkH + 2.8 : trunkH + 1.8, 0);
   const LD = poplar ? BIRCH_DARK : LEAF_DARK, LL = poplar ? BIRCH_LIGHT : LEAF_LIGHT;
-  const tint = (y: number, ny: number, nx: number, jit: number) => _c.copy(LD).lerp(LL, Math.max(0, Math.min(1, 0.2 + ny * 0.35 + ((y - trunkH) / (top - trunkH)) * 0.45 + nx * 0.08 + jit)));
+  const tint = (y: number, ny: number, nx: number, jit: number) => winter && ny + jit > 0.15 ? _c.copy(frost).multiplyScalar(0.8 + ny * 0.3) : _c.copy(LD).lerp(LL, Math.max(0, Math.min(1, 0.2 + ny * 0.35 + ((y - trunkH) / (top - trunkH)) * 0.45 + nx * 0.08 + jit)));
   for (const [bx, by, bz, br] of blobs) {
     let g: THREE.BufferGeometry = new THREE.IcosahedronGeometry(1, detail);
     g = displace(g, 0.3, 1.8, seed * 5 + bx * 3 + by, true);
@@ -168,6 +170,16 @@ function pine(seed: number): THREE.BufferGeometry {
       return _c.copy(PINE_DARK).lerp(PINE_LIGHT, kk);
     }, M.leaf);
     P.geos.push(cg);
+    if (winter) {
+      // A raised, scalloped mantle leaves the tips of each evergreen skirt exposed.
+      const cap = g.clone();
+      const pos = cap.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        pos.setXYZ(i, pos.getX(i) * 0.88, y + (pos.getY(i) - y) * 0.85 + h * 0.2, pos.getZ(i) * 0.88);
+      }
+      cap.computeVertexNormals();
+      P.add(cap, null, palette.snow.drift, M.plain);
+    }
     // underside (cones are open): a darker disc so we never see through
     const d = new THREE.CircleGeometry(r * 0.95, 10); d.rotateX(Math.PI / 2); d.translate(0, y + 0.05, 0);
     P.add(d, null, PINE_DARK.getHex(), M.leaf);
@@ -273,7 +285,8 @@ export function buildVegetation(parent: THREE.Object3D, q: Quality, shadows: boo
       m.compose(pv.set(o.x, heightAt(o.x, o.z), o.z), quat, s.set(sc, sc * (0.9 + h1(o.id * 7) * 0.2), sc));
       im.setMatrixAt(i, m);
       const r = h1(o.id * 5.3);
-      if (r < 0.06 && v < 2) _c.setRGB(1.5, 1.08, 0.42);      // golden autumn tree (like the concept art)
+      if (winter) _c.setRGB(0.91, 0.98, 1);
+      else if (r < 0.06 && v < 2) _c.setRGB(1.5, 1.08, 0.42);      // golden autumn tree (like the concept art)
       else if (r < 0.12) _c.setRGB(1.18, 1.0, 0.62);
       else _c.setRGB(0.95, 0.97, 0.92);
       im.setColorAt(i, hueJitter(o.id, _c));
@@ -443,7 +456,7 @@ export function buildVegetation(parent: THREE.Object3D, q: Quality, shadows: boo
   }
 
   // ---- near-camera grass / wheat / flowers
-  if (q === 'low') return { update: () => {}, meshes };
+  if (winter || q === 'low') return { update: () => {}, meshes };
   const CELL = 16, WIN = 2; // window radius in cells (5x5 cells = 80 m square)
   const spacing = q === 'high' ? 0.7 : 1.05;
   type Cell = { grass: number[]; wheat: number[]; flower: number[] };

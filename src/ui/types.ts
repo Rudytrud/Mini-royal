@@ -1,6 +1,6 @@
 // Public option/handle types for the Mini Royale UI layer (src/ui). See index.ts for wiring notes.
 import type { ArenaLink, Quality } from '../render/contracts';
-import type { Cosmetics, Vec2 } from '../shared/types';
+import type { GameMode, Cosmetics, Vec2 } from '../shared/types';
 
 export type ScreenId =
   | 'menu' | 'lobby' | 'hud' | 'results' | 'spectate' | 'broadcast' | 'settings' | 'leaderboard';
@@ -16,6 +16,7 @@ export interface UIOptions {
   root: HTMLElement;
   /** Match connection (local offline arena now, server later). */
   link: ArenaLink;
+  onGameMode?: (mode: GameMode) => void;
   /** Screen pixel (clientX/Y) → ground point on the island, or null. Used for mouse aim and camera-relative WASD. */
   screenToGround: (px: number, py: number) => Vec2 | null;
   /**

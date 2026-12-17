@@ -1,3 +1,5 @@
+import type { GameMode } from '../shared/types';
+import { resolveMode } from '../shared/features';
 // Continuous match scheduler: lobby → prep → deploy → battle → final → complete → results → next lobby, forever.
 // Humans queue with a fighter config; unoccupied slots are filled with server-owned AI ('filler').
 import { BALANCE } from '../shared/balance';
@@ -27,7 +29,21 @@ export class MatchController {
   /** called once per finished match (for tests / persistence) */
   onMatchEnd: ((sim: Simulation, results: MatchResult[]) => void) | null = null;
 
-  constructor(seed = 12345, private opts: { lobby?: number } = {}) {
+  mode: GameMode;
+
+  selectMode(requested: GameMode) {
+    const mode = resolveMode(requested);
+    if (mode === this.mode) return;
+    this.mode = mode;
+    this.sim = null;
+    this.lastResults = null;
+    this.matchNumber++;
+    this.phase = 'lobby';
+    this.phaseTime = this.opts.lobby ?? M.lobby;
+  }
+
+  constructor(seed = 12345, private opts: { lobby?: number; mode?: GameMode } = {}) {
+    this.mode = resolveMode(opts.mode);
     this.rng = new Rng(seed);
     this.phaseTime = opts.lobby ?? M.lobby;
   }
@@ -138,8 +154,8 @@ export class MatchController {
     }
     // shuffle so humans don't always get the lowest ids (lowest id wins final tiebreak)
     const order = r.shuffle(roster.map((_, i) => i));
-    const shuffled = order.map((i) => roster[i]);
-    this.sim = new Simulation({ seed, matchNumber: this.matchNumber, roster: shuffled });
+    const shuffled = this.mode === 'solo' ? order.map((i) => roster[i]) : roster;
+    this.sim = new Simulation({ seed, matchNumber: this.matchNumber, mode: this.mode, roster: shuffled });
     for (const c of humans) {
       c.matchNumber = this.matchNumber;
       c.fighterId = shuffled.findIndex((e) => e.clientId === c.id);
@@ -148,15 +164,15 @@ export class MatchController {
 
   snapshot(): MatchSnapshot {
     if (this.sim) return this.sim.snapshot(this.phase, Math.max(0, this.phaseTime), this.humanCount);
-    return emptySnapshot(this.matchNumber, this.phase, Math.max(0, this.phaseTime), this.humanCount);
+    return emptySnapshot(this.matchNumber, this.phase, Math.max(0, this.phaseTime), this.humanCount, this.mode);
   }
 }
 
-export function emptySnapshot(matchNumber: number, phase: MatchPhase, phaseTime: number, humanCount: number): MatchSnapshot {
+export function emptySnapshot(matchNumber: number, phase: MatchPhase, phaseTime: number, humanCount: number, mode: GameMode = 'solo'): MatchSnapshot {
   const r = BALANCE.zone.initialRadius, s0 = BALANCE.zone.stages[0];
   return {
-    matchNumber, phase, phaseTime, time: 0, fighters: [], loot: [], openedCrates: [],
-    zone: copyZone({ center: { x: 0, z: 0 }, radius: r, nextCenter: { x: 0, z: 0 }, nextRadius: s0.radius, stage: 0, shrinking: false, timeToNext: s0.wait, dps: s0.dps }),
+    mode, winnerTeam: null, matchNumber, phase, phaseTime, time: 0, fighters: [], loot: [], openedCrates: [],
+    zone: copyZone({ center: { x: 0, z: 0 }, radius: r, nextCenter: { x: 0, z: 0 }, nextRadius: s0.radius, stage: 0, shrinking: false, timeToNext: mode === 'apocalypse' ? BALANCE.apocalypse.firstWait : s0.wait, dps: s0.dps }),
     aliveCount: 0, humanCount, winner: null,
   };
 }

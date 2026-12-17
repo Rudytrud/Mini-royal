@@ -25,7 +25,7 @@ export class Feed {
       if (e.weapon === 'zone' || !k) {
         line.append(name(v, 'is-victim'), h('span', { class: 'mr-feed-verb' }, ' lost to the zone '), frag(ICON.zone));
       } else {
-        line.append(name(k, 'is-killer'), frag(weaponSvg(e.weapon, 'mr-feed-wpn')), name(v, 'is-victim'));
+        line.append(name(k, 'is-killer'), e.weapon === 'bite' ? ' bite ' : frag(weaponSvg(e.weapon, 'mr-feed-wpn')), name(v, 'is-victim'));
       }
       this.push(line);
     }

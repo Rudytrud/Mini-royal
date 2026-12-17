@@ -1,3 +1,4 @@
+import { teamStatus } from '../modes';
 // Spectator overlay (brief §24) and the 16:9 broadcast overlay (§25). Both read-only: no combat input.
 import type { FighterState, GameEvent, MatchSnapshot } from '../../shared/types';
 import { BALANCE } from '../../shared/balance';
@@ -42,11 +43,11 @@ class FighterCard {
       n.sub.innerHTML = `${m.name} <span class="mr-badge ${f.owner === 'human' ? 'is-human' : 'is-ai'}">${f.owner === 'human' ? (f.control === 'ai' ? 'Human · AI' : 'Human') : 'AI'}</span>${f.alive ? '' : ' <span class="mr-badge is-out">Out</span>'}`;
       n.wpn.innerHTML = w ? weaponSvg(w.kind) : '';
       n.wpn.style.color = w ? BALANCE.rarity[w.rarity].color : '';
-      setText(n.wName, w ? `${RARITY_NAME[w.rarity]} ${BALANCE.weapons[w.kind].label}` : 'Unarmed');
+      setText(n.wName, w ? `${RARITY_NAME[w.rarity]} ${BALANCE.weapons[w.kind].label}` : f.role === 'horde' ? 'Bite' : 'Unarmed');
       n.wName.style.color = w ? BALANCE.rarity[w.rarity].color : '';
     }
     setText(n.ammo, w ? `${w.mag} / ${f.ammo[BALANCE.weapons[w.kind].ammo]}` : '');
-    setStyle(n.hp, 'transform', `scaleX(${Math.max(0, f.hp) / BALANCE.fighter.maxHp})`);
+    setStyle(n.hp, 'transform', `scaleX(${Math.max(0, f.hp) / (f.role === 'horde' ? BALANCE.apocalypse.hordeHp : BALANCE.fighter.maxHp)})`);
     setStyle(n.ar, 'transform', `scaleX(${Math.max(0, f.armor) / BALANCE.fighter.maxArmor})`);
     setText(n.hpV, String(Math.ceil(Math.max(0, f.hp)))); setText(n.arV, String(Math.ceil(Math.max(0, f.armor))));
     setText(n.kills, String(f.kills));
@@ -80,7 +81,7 @@ export function createSpectate(c: Ctx): Screen {
   const join = h('button', { class: 'mr-slab mr-slab-sm', type: 'button', onclick: () => { c.join(); c.go('lobby'); } }, h('span', { class: 'mr-slab-in' }, frag(ICON.play), h('span', null, 'Join next match')));
   const menu = h('button', { class: 'mr-btn', type: 'button', onclick: () => c.go('menu') }, 'Menu');
   const el = h('section', { class: 'mr-screen mr-spec' },
-    h('div', { class: 'mr-spec-top mr-panel' }, h('span', { class: 'mr-spec-tag' }, frag(ICON.eye), 'Spectating'), n.match, h('span', { class: 'mr-spec-stat' }, frag(ICON.clock), n.timer), h('span', { class: 'mr-spec-stat' }, frag(ICON.users), n.alive, ' alive')),
+    h('div', { class: 'mr-spec-top mr-panel' }, h('span', { class: 'mr-spec-tag' }, frag(ICON.eye), 'Spectating'), n.match, h('span', { class: 'mr-spec-stat' }, frag(ICON.clock), n.timer), h('span', { class: 'mr-spec-stat' }, frag(ICON.users), n.alive)),
     h('div', { class: 'mr-hud-tl' }, feed.el),
     h('div', { class: 'mr-spec-map' }, h('div', { class: 'mr-minimap' }, cv, h('span', { class: 'mr-minimap-n' }, 'N')), zone.el),
     h('div', { class: 'mr-spec-bottom' }, h('div', { class: 'mr-spec-switch' }, prev, card.el, next), h('div', { class: 'mr-row mr-spec-actions' }, n.autoBtn, join, menu)),
@@ -111,11 +112,11 @@ export function createSpectate(c: Ctx): Screen {
       if (auto && featured !== null) { if (c.follow !== null) c.setFollow(null); }
       else if (id !== c.follow) c.setFollow(id);
       card.set(f);
-      setText(n.match, `Match ${s.matchNumber}`); setText(n.timer, fmtTime(s.time)); setText(n.alive, String(s.aliveCount));
+      setText(n.match, `Match ${s.matchNumber}`); setText(n.timer, fmtTime(s.time)); setText(n.alive, teamStatus(s) || s.aliveCount + ' alive');
       const ak = auto ? 'on' : 'off';
       if (n.autoBtn.dataset.k !== ak) { n.autoBtn.dataset.k = ak; n.autoBtn.innerHTML = auto ? `${ICON.radio}<span>Auto camera</span>` : `${ICON.eye}<span>Free camera</span>`; n.autoBtn.setAttribute('aria-pressed', String(auto)); }
       toggle(n.autoBtn, 'is-on', auto);
-      zone.update(s.zone);
+      zone.update(s.zone, s.mode === 'apocalypse');
       mapT -= dt;
       if (mapT <= 0) {
         mapT = 1 / 10;
@@ -153,7 +154,7 @@ export function createBroadcast(c: Ctx): Screen {
       const liveKey = c.link.offline ? 'off' : 'on';
       if (n.live.dataset.k !== liveKey) { n.live.dataset.k = liveKey; n.live.innerHTML = c.link.offline ? '<i class="mr-dot is-off"></i><span>Offline arena</span>' : '<i class="mr-dot is-live"></i><span>Live</span>'; toggle(n.live, 'is-live', !c.link.offline); }
       setText(n.match, '#' + s.matchNumber); setText(n.alive, String(s.aliveCount)); setText(n.timer, fmtTime(s.time));
-      zone.update(s.zone);
+      zone.update(s.zone, s.mode === 'apocalypse');
       const id = c.opts.getFeaturedFighter?.() ?? pickInteresting(s);
       const f = fighterById(s, id);
       card.set(f);

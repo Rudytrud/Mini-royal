@@ -1,3 +1,4 @@
+import { BALANCE } from '../shared/balance';
 /**
  * Mini Royale UI entry — DOM screens over the WebGL canvas, input, and audio.
  *
@@ -74,7 +75,7 @@ export function createUI(opts: UIOptions): UIHandle {
       link.join({ name: profile.name, cosmetics: { ...profile.cosmetics }, personality: profile.personality, control: profile.control });
       ctx.queued = true;
     },
-    queued: false,
+    queued: false, gameMode: 'solo',
     follow: null,
     setFollow: (id) => { if (ctx.follow === id) return; ctx.follow = id; opts.onSpectateTarget?.(id); },
   };
@@ -151,9 +152,10 @@ export function createUI(opts: UIOptions): UIHandle {
       if (over) { show('results'); return; }
       if (me && !me.alive) {
         if (deadAt < 0) deadAt = performance.now();
-        const left = 8 - (performance.now() - deadAt) / 1000;
+        const rising = me.faction === 'survivor';
+        const left = rising ? BALANCE.apocalypse.infectDelay - (s.time - me.eliminatedAt) : 8 - (performance.now() - deadAt) / 1000;
         hud.setDeadCountdown(left);
-        if (left <= 0) { ctx.setFollow(null); show('spectate'); }
+        if (!rising && left <= 0) { ctx.setFollow(null); show('spectate'); }
       } else deadAt = -1;
       if (!me && !running) show('lobby');
     }

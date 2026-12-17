@@ -251,7 +251,7 @@ export function assistedTarget(me: FighterState, snap: MatchSnapshot, baseDir: n
   const cone = ((14 + 20 * strength) * Math.PI) / 180;
   let best: FighterState | null = null, bestScore = Infinity;
   for (const f of snap.fighters) {
-    if (!f.alive || f.id === me.id) continue;
+    if (!f.alive || f.teamId === me.teamId) continue;
     const dx = f.pos.x - me.pos.x, dz = f.pos.z - me.pos.z, d = Math.hypot(dx, dz);
     if (d > range || d < 0.01) continue;
     let da = Math.atan2(dz, dx) - baseDir; da = Math.atan2(Math.sin(da), Math.cos(da));

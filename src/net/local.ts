@@ -1,3 +1,4 @@
+import type { GameMode } from '../shared/types';
 // Offline local arena (ArenaLink). The authoritative simulation runs in a dedicated Web Worker;
 // the main thread only receives snapshots + events at the tick rate and renders.
 // This is NOT online multiplayer: `offline` is always true.
@@ -19,6 +20,7 @@ export class LocalArena implements ArenaLink {
   readonly offline = true;
   private _mode: ArenaMode;
   private opts: LocalArenaOptions;
+  private lastMode: HostCommand | null = null;
   private lastJoin: HostCommand | null = null;
   private lastControl: HostCommand | null = null;
   private _localId: number | null = null;
@@ -58,6 +60,7 @@ export class LocalArena implements ArenaLink {
   private fallbackToMain() {
     this.worker?.terminate(); this.worker = null;
     this.startMain();
+    if (this.lastMode) this.host!.handle(this.lastMode);
     if (this.lastJoin) this.host!.handle(this.lastJoin);
     if (this.lastControl) this.host!.handle(this.lastControl);
   }
@@ -75,6 +78,10 @@ export class LocalArena implements ArenaLink {
   get ready(): boolean { return this.gotFirst; }
 
   join(cfg: { name: string; cosmetics: Cosmetics; personality: Personality; control: ControlMode }): void { this.send({ t: 'join', cfg }); }
+  selectMode(mode: GameMode) {
+    this.lastMode = { t: 'mode', mode };
+    this.send(this.lastMode);
+  }
   leave(): void { this.send({ t: 'leave' }); }
   sendInput(input: FighterInput): void {
     // the authoritative side rejects non-increasing sequence numbers; normalize here so a UI that

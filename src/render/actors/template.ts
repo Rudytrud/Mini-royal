@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { CharacterId } from '../../shared/types';
+import { HORDE_TINT, type CharacterId } from '../../shared/types';
 import type { BaseAssets } from './assets';
 import { FIGHTER_BY_ID, buildBackpack, type Slot } from './fighters';
 import { Kit, setDarkTint } from './kit';
@@ -80,14 +80,15 @@ function buildAtlas(texs: THREE.Texture[]): THREE.Texture {
 
 export function templateKey(id: CharacterId, tint: number, backpack: number) {
   const def = FIGHTER_BY_ID[id];
-  return `${id}|${((tint % def.tints.length) + def.tints.length) % def.tints.length}|${Math.max(0, Math.min(3, backpack | 0))}`;
+  const variant = tint === HORDE_TINT && def.infected ? HORDE_TINT : ((tint % def.tints.length) + def.tints.length) % def.tints.length;
+  return `${id}|${variant}|${Math.max(0, Math.min(3, backpack | 0))}`;
 }
 
 export function getTemplate(assets: BaseAssets, id: CharacterId, tintIdx: number, backpack: number): THREE.Object3D {
   const key = templateKey(id, tintIdx, backpack);
   const hit = cache.get(key); if (hit) return hit;
   const def = FIGHTER_BY_ID[id];
-  const tint = def.tints[+key.split('|')[1]];
+  const tint = tintIdx === HORDE_TINT && def.infected ? def.infected : def.tints[+key.split('|')[1]];
   const bp = +key.split('|')[2];
 
   const scene = SkeletonUtils.clone(assets.gltf.Rogue.scene);

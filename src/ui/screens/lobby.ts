@@ -1,3 +1,4 @@
+import { modeCards } from '../modes';
 // My Fighter / pre-match lobby (brief §11, §22). Simple: pick fighter, cosmetics, name, control, personality, enter.
 import type { MatchSnapshot, Personality } from '../../shared/types';
 import { PERSONALITIES } from '../../shared/types';
@@ -13,7 +14,7 @@ import type { FighterPreviewHandle } from '../types';
 export function createLobby(c: Ctx): Screen {
   const p = c.profile;
   let preview: FighterPreviewHandle | void = undefined;
-  const changed = () => { c.saveProfile(); preview?.update(p.cosmetics); render(); };
+  const changed = () => { c.saveProfile(); if (c.queued) c.join(); preview?.update(p.cosmetics); render(); };
 
   // --- roster
   const cards = FIGHTERS.map((f) => {
@@ -89,7 +90,8 @@ export function createLobby(c: Ctx): Screen {
   const requeue = h('input', { type: 'checkbox' }) as HTMLInputElement;
   requeue.addEventListener('change', () => { p.autoRequeue = requeue.checked; c.saveProfile(); });
 
-  const config = h('div', { class: 'mr-lobby-config mr-panel' }, h('h3', { class: 'mr-h3' }, 'Loadout'),
+  const modes = modeCards(c);
+  const config = h('div', { class: 'mr-lobby-config mr-panel' }, modes.el,
     plate,
     h('div', { class: 'mr-field' }, h('span', null, 'Control mode'), ctrl, ctrlHint),
     h('div', { class: 'mr-field' }, h('span', null, 'AI personality'), persona, personaDesc),
@@ -134,6 +136,7 @@ export function createLobby(c: Ctx): Screen {
   return {
     el,
     enter() {
+      modes.sync();
       render();
       if (!preview) preview = (c.opts.mountFighterPreview ?? mountPlaceholder)(previewEl, p.cosmetics);
       else preview.update(p.cosmetics);
