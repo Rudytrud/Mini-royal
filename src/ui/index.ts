@@ -1,7 +1,7 @@
 import { Rooms } from './rooms';
 import { BALANCE } from '../shared/balance';
 /**
- * Mini Royale UI entry — DOM screens over the WebGL canvas, input, and audio.
+ * Overrun UI entry — DOM screens over the WebGL canvas, input, and audio.
  *
  *   import { createUI } from './ui';
  *   const ui = createUI({
@@ -116,7 +116,7 @@ export function createUI(opts: UIOptions): UIHandle {
   for (const s of Object.values(screens)) { s.el.classList.add('is-hidden'); root.append(s.el); }
   const settingsUI = createSettings(ctx, () => toggleSettings(false));
   root.append(settingsUI.el);
-  const rotate = h('div', { class: 'mr-rotate' }, frag(ICON.rotate), h('b', null, 'Rotate your device'), h('span', null, 'Zero Sum plays in landscape.'));
+  const rotate = h('div', { class: 'mr-rotate' }, frag(ICON.rotate), h('b', null, 'Rotate your device'), h('span', null, 'Overrun plays in landscape.'));
   if (mode === 'game') root.append(rotate);
   const gameAudio = new GameAudio(audio, () => (current === 'spectate' ? ctx.follow ?? opts.getFeaturedFighter?.() ?? null : current === 'broadcast' ? opts.getFeaturedFighter?.() ?? null : link.localFighterId));
 

@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<meta name="description" content="OVERRUN is the browser battle royale. Enter a match with 32 fighters and stay inside the shrinking zone until one survivor remains.">
+<title>OVERRUN — One island. One winner.</title>
+<link rel="icon" href="assets/overrun-emblem.png">
+<link rel="preload" href="assets/inter-bold.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="preload" href="assets/fighter-studio.webp" as="image">
+<script>try{if(localStorage.getItem('overrun-theme')==='winter')document.documentElement.dataset.theme='winter'}catch(e){}</script>
+<link rel="stylesheet" href="style.css">
+<script defer src="app.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="topbar">
+  <div class="nav-shell">
+    <a href="#home" class="wordmark" aria-label="OVERRUN home"><span class="brand-icon"><img src="assets/overrun-emblem.png" alt=""></span><span>OVERRUN</span></a>
+    <nav id="site-nav" aria-label="Main navigation"><a href="#arena">The arena</a><a href="#fighters">Fighters</a><a href="#ways">How to play</a></nav>
+    <div class="header-right"><button type="button" class="theme-toggle" id="theme-toggle" role="switch" aria-label="Christmas winter theme" aria-checked="false"><span class="theme-flake" aria-hidden="true">❄</span><span>Winter</span><span class="theme-track" aria-hidden="true"><i></i></span></button><a class="pill primary header-play" href="https://zerosum.fun/play.html">Play now</a><button class="menu" id="menu" aria-label="Open navigation" aria-expanded="false" aria-controls="site-nav"><span></span><span></span></button></div>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero" id="home">
+    <div class="hero-copy">
+      <span class="game-name">OVERRUN</span>
+      <h1>One island. <span>One winner.</span></h1>
+      <p>Battle royale. Straight from your browser.</p>
+      <div class="actions"><a href="https://zerosum.fun/play.html" class="pill primary">Play OVERRUN</a><a class="text-link" href="https://zerosum.fun/play.html?screen=spectate">Spectate a match</a></div>
+    </div>
+    <div class="hero-visual">
+      <img class="studio-fighters" src="assets/fighter-studio.webp" alt="Promotional studio render of OVERRUN's Phantom, Ranger and Cluck fighters" fetchpriority="high">
+      <div class="hero-snow" aria-hidden="true"></div>
+    </div>
+    <div class="hero-facts" aria-label="Game facts">
+      <div><strong>32</strong><span>fighters per match</span></div>
+      <div><strong>About 5 min</strong><span>per round</span></div>
+      <div><strong>No download</strong><span>desktop and mobile</span></div>
+    </div>
+  </section>
+
+  <section class="arena-story" id="arena" aria-labelledby="arena-headline">
+    <div class="story-pin">
+      <header class="story-heading"><h2 id="arena-headline">Every circle counts.</h2><p>Explore the island, gear up, and survive the closing arena.</p></header>
+      <div class="story-gallery">
+        <div class="story-copy" aria-live="polite">
+          <h3 id="story-title">An entire island.<br>All yours to explore.</h3>
+          <p id="story-description">Cross the river, move through towns and forests, and find the supplies you need to stay in the match.</p>
+          <span class="story-label" id="story-label">Arena model · Promotional visualization</span>
+        </div>
+        <div class="visual-space" id="visual-space" role="tabpanel" aria-labelledby="story-tab-island">
+          <div class="scene-canvas" id="scene-canvas">
+            <figure class="scene active" data-scene="0"><img src="assets/island-diorama.webp" alt="Promotional miniature model inspired by the original arena" loading="eager"></figure>
+            <figure class="scene scene-map" data-scene="1" aria-hidden="true"><img src="assets/zone-map.webp" alt="Actual island map showing the shrinking safe-zone rings" loading="eager"></figure>
+            <figure class="scene scene-combat" data-scene="2" aria-hidden="true"><img src="assets/combat.webp" alt="Actual top-down OVERRUN gameplay, showing a fighter engaged in a match" loading="eager"></figure>
+          </div>
+        </div>
+      </div>
+      <div class="story-bottom">
+        <div class="story-tabs" role="tablist" aria-label="Explore the match">
+          <button id="story-tab-island" type="button" role="tab" data-step="0" aria-selected="true" aria-controls="visual-space">The island</button>
+          <button id="story-tab-ring" type="button" role="tab" data-step="1" aria-selected="false" aria-controls="visual-space" tabindex="-1">The zone</button>
+          <button id="story-tab-combat" type="button" role="tab" data-step="2" aria-selected="false" aria-controls="visual-space" tabindex="-1">The fight</button>
+        </div>
+        <div class="scroll-guide" aria-hidden="true"><div class="track"><i></i></div><span>Scroll to explore</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="fighters" class="fighters-section section-space">
+    <div class="content">
+      <div class="section-title"><div><h2>Find your fighter.</h2><p>Six original fighters, six winter looks. One level playing field.</p></div></div>
+      <div class="fighter-stage" data-variant="classic" aria-live="polite">
+        <div class="fighter-image"><img id="profile-img" src="assets/ranger.webp" alt="Original Ranger game character portrait" loading="lazy"></div>
+        <div class="fighter-description">
+          <div class="fighter-variant-label" id="profile-edition">Classic</div>
+          <h3 id="profile-name">Ranger.</h3>
+          <p id="profile-copy">Classic tactical gear with a golden-haired look.</p>
+          <p class="secondary">Every fighter has the same health, movement speed, and hitbox. Outfit and backpack choices are cosmetic.</p>
+          <a class="pill primary" href="https://zerosum.fun/play.html">Choose in-game</a>
+        </div>
+      </div>
+      <div class="fighter-roster">
+        <section class="roster-line" data-roster="classic" aria-labelledby="classic-roster-heading">
+          <h3 id="classic-roster-heading">Classic fighters</h3>
+          <div class="fighter-tabs" role="group" aria-label="Classic fighters">
+        <button class="fighter-select selected" data-edition="classic" data-fighter="ranger" aria-pressed="true"><span class="thumb"><img src="assets/ranger.webp" alt=""></span><span>Ranger</span></button>
+        <button class="fighter-select" data-edition="classic" data-fighter="rogue" aria-pressed="false"><span class="thumb"><img src="assets/rogue.webp" alt=""></span><span>Rogue</span></button>
+        <button class="fighter-select" data-edition="classic" data-fighter="cluck" aria-pressed="false"><span class="thumb"><img src="assets/cluck.webp" alt=""></span><span>Cluck</span></button>
+        <button class="fighter-select" data-edition="classic" data-fighter="phantom" aria-pressed="false"><span class="thumb"><img src="assets/phantom.webp" alt=""></span><span>Phantom</span></button>
+        <button class="fighter-select" data-edition="classic" data-fighter="boss" aria-pressed="false"><span class="thumb"><img src="assets/boss.webp" alt=""></span><span>Boss</span></button>
+        <button class="fighter-select" data-edition="classic" data-fighter="hopper" aria-pressed="false"><span class="thumb"><img src="assets/hopper.webp" alt=""></span><span>Hopper</span></button>
+          </div>
+        </section>
+        <section class="roster-line" data-roster="winter" aria-labelledby="winter-roster-heading">
+          <h3 id="winter-roster-heading">Winter fighters</h3>
+          <div class="fighter-tabs" role="group" aria-label="Winter fighters">
+            <button class="fighter-select" type="button" data-edition="winter" data-fighter="ranger" aria-pressed="false" aria-label="Ranger · Winter Scout Elf"><span class="thumb"><img src="assets/winter-ranger-thumb.webp" alt="" loading="lazy"></span><span>Winter Scout Elf</span></button>
+            <button class="fighter-select" type="button" data-edition="winter" data-fighter="rogue" aria-pressed="false" aria-label="Rogue · Gingerbread Outlaw"><span class="thumb"><img src="assets/winter-rogue-thumb.webp" alt="" loading="lazy"></span><span>Gingerbread Outlaw</span></button>
+            <button class="fighter-select" type="button" data-edition="winter" data-fighter="cluck" aria-pressed="false" aria-label="Cluck · Festive Cluck"><span class="thumb"><img src="assets/winter-cluck-thumb.webp" alt="" loading="lazy"></span><span>Festive Cluck</span></button>
+            <button class="fighter-select" type="button" data-edition="winter" data-fighter="phantom" aria-pressed="false" aria-label="Phantom · Midnight Frost"><span class="thumb"><img src="assets/winter-phantom-thumb.webp" alt="" loading="lazy"></span><span>Midnight Frost</span></button>
+            <button class="fighter-select" type="button" data-edition="winter" data-fighter="boss" aria-pressed="false" aria-label="Boss · Santa Commander"><span class="thumb"><img src="assets/winter-boss-thumb.webp" alt="" loading="lazy"></span><span>Santa Commander</span></button>
+            <button class="fighter-select" type="button" data-edition="winter" data-fighter="hopper" aria-pressed="false" aria-label="Hopper · Reindeer Courier"><span class="thumb"><img src="assets/winter-hopper-thumb.webp" alt="" loading="lazy"></span><span>Reindeer Courier</span></button>
+          </div>
+        </section>
+      </div>
+    </div>
+  </section>
+
+  <section class="play-section section-space" id="ways">
+    <div class="content">
+      <header class="section-title centered"><h2>Play the way you want.</h2><p>Three ways to experience the same match.</p></header>
+      <div class="play-choices">
+        <article class="choice"><h3>Take control.</h3><p>Move, aim, loot and compete yourself. Keyboard and mouse on desktop; touch on mobile.</p><a href="https://zerosum.fun/play.html" class="text-link">Play manually</a><div class="choice-art"><img src="assets/combat.webp" alt="Actual combat gameplay from the desktop game" loading="lazy"></div></article>
+        <article class="choice"><h3>Think differently.</h3><p>Pick an autonomous fighter personality and let it run the match. Take control back at any moment.</p><a href="https://zerosum.fun/play.html" class="text-link">Set up a fighter</a><div class="choice-art ai-art"><div class="personality-preview"><div class="personality-list" role="group" aria-label="Preview AI personalities"><button type="button" data-personality="aggressive" aria-pressed="true">Aggressive</button><button type="button" data-personality="tactical" aria-pressed="false">Tactical</button><button type="button" data-personality="survivor" aria-pressed="false">Survivor</button><button type="button" data-personality="opportunist" aria-pressed="false">Opportunist</button><button type="button" data-personality="scavenger" aria-pressed="false">Scavenger</button><button type="button" data-personality="balanced" aria-pressed="false">Balanced</button></div><p id="personality-detail" aria-live="polite">Pushes toward opponents and fights.</p></div></div></article>
+        <article class="choice"><h3>Watch it unfold.</h3><p>Follow the action in your browser while the alive count drops and the circle closes.</p><a href="https://zerosum.fun/play.html?screen=spectate" class="text-link">Spectate now</a><div class="choice-art spectate-art"><img src="assets/reveal.webp" alt="Original view across the game's island" loading="lazy"></div></article>
+      </div>
+    </div>
+  </section>
+
+  <section class="ending">
+    <div class="end-content"><img class="end-logo" src="assets/overrun-emblem.png" alt="OVERRUN logo" loading="lazy"><div><h2>Ready when you are.</h2><p>No download. Just open the game and enter a match.</p><a class="pill primary" href="https://zerosum.fun/play.html">Play now</a></div></div>
+  </section>
+</main>
+<footer class="footer"><div class="footer-wrap"><a href="#home" class="wordmark" aria-label="OVERRUN home"><span class="brand-icon"><img src="assets/overrun-emblem.png" alt=""></span><span>OVERRUN</span></a><p>Browser battle royale</p><div class="footer-links"><a href="#arena">The arena</a><a href="#fighters">Fighters</a><a href="#ways">How to play</a></div></div></footer>
+</body>
+</html>

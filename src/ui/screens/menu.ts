@@ -29,7 +29,7 @@ export function createMenu(c: Ctx): Screen {
   const el = h('section', { class: 'mr-screen mr-menu' },
     h('div', { class: 'mr-menu-scrim' }),
     h('div', { class: 'mr-menu-left' },
-      h('img', { class: 'mr-logo', src: 'brand/logo.svg', alt: 'Zero Sum', draggable: 'false' }),
+      h('img', { class: 'mr-logo', src: 'brand/logo.svg', alt: 'Overrun', draggable: 'false' }),
       h('div', { class: 'mr-menu-nav' },
         rooms?.el, maps.el, play, who,
         h('nav', { class: 'mr-navgrid mr-navtiles', 'aria-label': 'More' },

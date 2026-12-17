@@ -1,5 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Overrun">
+  <title>Overrun</title>
   <rect width="64" height="64" rx="14" fill="#171717"/>
-  <circle cx="32" cy="32" r="16" fill="none" stroke="#F3EFE6" stroke-width="7"/>
-  <path d="M20 46.5 L44 17.5" stroke="#D5E88B" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="32" cy="32" r="23" fill="none" stroke="#FF671C" stroke-width="4" stroke-dasharray="28 8.128" stroke-dashoffset="-4.064"/>
+  <path fill="#FF671C" d="M32 2L35 9L32 16L29 9ZM32 48L35 55L32 62L29 55ZM2 32L9 29L16 32L9 35ZM48 32L55 29L62 32L55 35Z"/>
+  <path fill="#F3EFE6" fill-rule="evenodd" transform="translate(5 0) skewX(-9)" d="M21 27Q21 18 32 18T43 27V37Q43 46 32 46T21 37ZM29 27V37Q29 40 32 40T35 37V27Q35 24 32 24T29 27Z"/>
 </svg>

@@ -1,4 +1,4 @@
-// Public option/handle types for the Mini Royale UI layer (src/ui). See index.ts for wiring notes.
+// Public option/handle types for the Overrun UI layer (src/ui). See index.ts for wiring notes.
 import type { ArenaLink, Quality } from '../render/contracts';
 import type { GameMode, Cosmetics, Vec2 } from '../shared/types';
 

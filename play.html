@@ -3,8 +3,8 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
 <meta name="theme-color" content="#171717" />
-<meta name="description" content="Zero Sum — a top-down last-player-standing game. Play manually, let an autonomous fighter compete, or spectate." />
-<title>Zero Sum</title>
+<meta name="description" content="OVERRUN — a top-down last-player-standing game. Play manually, let an autonomous fighter compete, or spectate." />
+<title>OVERRUN</title>
 <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml" />
 <style>
 html,body{margin:0;height:100%;background:#171717;overflow:hidden;overscroll-behavior:none;touch-action:none;-webkit-user-select:none;user-select:none}
@@ -19,6 +19,6 @@ html,body{margin:0;height:100%;background:#171717;overflow:hidden;overscroll-beh
 </style></head>
 <body>
 <div id="app"></div><div id="ui"></div>
-<div id="loader"><div class="box"><img src="brand/logo.svg" alt="Zero Sum" /><div class="track"><div id="loader-bar"></div></div><div id="loader-text">Loading</div></div></div>
+<div id="loader"><div class="box"><img src="brand/logo.svg" alt="Overrun" /><div class="track"><div id="loader-bar"></div></div><div id="loader-text">Loading</div></div></div>
 <script type="module">import { boot } from '/src/main.ts'; boot('game').catch((e) => { console.error(e); const t = document.getElementById('loader-text'); if (t) t.textContent = 'Failed to start: ' + e.message; });</script>
 </body></html>
