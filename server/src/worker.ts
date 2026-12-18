@@ -46,7 +46,7 @@ export class ArenaRoom {
   }
 }
 
-const allowed = /^(?:https:\/\/(?:(?:www\.)?zerosum\.fun|(?:[a-z0-9-]+\.)+vercel\.app)|https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d{1,5})?)$/i;
+const allowed = /^(?:https:\/\/(?:(?:www\.)?(?:zerosum\.fun|overrun\.live)|(?:[a-z0-9-]+\.)+vercel\.app)|https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d{1,5})?)$/i;
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {

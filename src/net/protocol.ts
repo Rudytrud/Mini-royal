@@ -25,7 +25,7 @@ export function normalizeRoom(room: string) {
   return isRoomCode(room) ? room.toUpperCase() : publicMap(room) ? room : null;
 }
 export function inviteLink(code: string) {
-  const origin = (globalThis as { location?: { origin: string } }).location?.origin ?? 'https://zerosum.fun';
+  const origin = (globalThis as { location?: { origin: string } }).location?.origin ?? 'https://overrun.live';
   return origin + '/play.html?room=' + encodeURIComponent(normalizeRoom(code) ?? code);
 }
 

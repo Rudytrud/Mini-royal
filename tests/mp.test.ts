@@ -224,7 +224,7 @@ async function test() {
   assert.notEqual(connect(clock, one.welcome.token).welcome.playerId, one.welcome.playerId);
 
   assert.equal(normalizeRoom('abc234'), 'ABC234');
-  assert.equal(inviteLink('abc234'), 'https://zerosum.fun/play.html?room=ABC234');
+  assert.equal(inviteLink('abc234'), 'https://overrun.live/play.html?room=ABC234');
   for (const id of ['ABC0IO', 'pub-winter-solo-51', 'pub-classic-solo-0']) assert.equal(normalizeRoom(id), null);
   const env = { ROOMS: { idFromName: String, get: (room: string) => ({
     fetch: () => Response.json({ connected: room.endsWith('-1') ? 32 : 0, open: !room.endsWith('-1') }),
@@ -232,6 +232,8 @@ async function test() {
   const get = (path: string, origin?: string) => worker.fetch(new Request('https://test.local' + path,
     { headers: origin ? { Origin: origin } : {} }), env);
   assert.equal((await get('/health', 'https://zerosum.fun.evil')).status, 403);
+  for (const o of ['https://overrun.live', 'https://www.overrun.live', 'https://zerosum.fun', 'https://www.zerosum.fun']) assert.equal((await get('/health', o)).headers.get('Access-Control-Allow-Origin'), o);
+  for (const o of ['https://overrun.live.evil', 'https://eviloverrun.live']) assert.equal((await get('/health', o)).status, 403);
   assert.equal((await get('/health', 'https://game.vercel.app')).headers.get('Access-Control-Allow-Origin'), 'https://game.vercel.app');
   assert.deepEqual(await (await get('/quick?map=classic')).json(), { room: 'pub-classic-solo-2' });
   assert.equal((await get('/ws?room=ABCI00')).status, 400);

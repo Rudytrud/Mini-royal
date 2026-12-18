@@ -50,7 +50,7 @@ node tools/mp-live-test.mjs https://zerosum-mp.rudytrud-hive.workers.dev
 
 Substitute the actual Worker URL if it differs. Set `VITE_MP_URL` to the
 corresponding `wss://` origin before building the frontend. Browser origins
-are limited to zerosum.fun, www.zerosum.fun, Vercel preview subdomains and
+are limited to overrun.live, www.overrun.live, zerosum.fun, www.zerosum.fun, Vercel preview subdomains and
 loopback development hosts. The live check opens a new room with two clients,
 checks the jump in matching snapshots, disconnects one client until AI takes
 over and verifies token recovery. Its JSON report measures deployment frames
