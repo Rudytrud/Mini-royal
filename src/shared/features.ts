@@ -18,6 +18,15 @@ export function resolveMode(mode?: GameMode): GameMode {
   return mode && isModePlayable(mode) ? mode : 'solo';
 }
 
+// Online Multiplayer release gate. 'teaser' keeps the connection panel visible but locks
+// "Online Multiplayer" as a Coming Soon button and forces offline-vs-AI play everywhere.
+export const MULTIPLAYER_RELEASE: ModeRelease = 'teaser';
+let multiplayerPreview = env.VITE_ENABLE_MULTIPLAYER_PREVIEW === 'true';
+export function setMultiplayerPreviewForTests(on: boolean) { multiplayerPreview = on; }
+export function isMultiplayerEnabled(): boolean {
+  return multiplayerPreview || MULTIPLAYER_RELEASE === 'enabled';
+}
+
 export const modeMeta = {
   solo: { name: 'Solo Royale', description: '32 fighters. Last one standing wins.', tag: '' },
   squads: { name: 'Team Games', description: 'Eight squads of four fight for the island.', tag: 'Coming Soon' },

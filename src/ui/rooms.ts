@@ -1,10 +1,12 @@
 import { BALANCE } from '../shared/balance';
+import { isMultiplayerEnabled } from '../shared/features';
 import { setMap } from '../shared/theme';
 import { createPrivateRoom, quickMatch } from '../net/online';
 import { inviteLink, isRoomCode, normalizeRoom } from '../net/protocol';
 import type { SwitchableArena } from '../net/switch';
 import type { Ctx } from './screen';
-import { h, setText } from './dom';
+import { h, frag, setText } from './dom';
+import { ICON } from './icons';
 
 export class Rooms {
   busy = false;
@@ -19,6 +21,11 @@ export class Rooms {
   }
 
   init() {
+    if (!isMultiplayerEnabled()) {
+      // Locked: stay offline vs AI and drop any invite-link room from the URL.
+      if (this.c.profile.online || !this.arena.offline || new URL(location.href).searchParams.has('room')) this.offline();
+      return;
+    }
     const room = normalizeRoom(new URL(location.href).searchParams.get('room') ?? '');
     if (room) void this.connect(room);
   }
@@ -29,7 +36,7 @@ export class Rooms {
     history.replaceState(history.state, '', url);
   }
   select() {
-    if (this.c.profile.online) return;
+    if (!isMultiplayerEnabled() || this.c.profile.online) return;
     if (this.c.queued) this.arena.leave();
     this.c.queued = false;
     this.c.profile.online = true;
@@ -48,6 +55,7 @@ export class Rooms {
     if (reason) this.c.go('menu');
   }
   async connect(target: string) {
+    if (!isMultiplayerEnabled()) return;
     this.select();
     const request = ++this.generation;
     this.busy = true;
@@ -69,7 +77,11 @@ export class Rooms {
   panel() {
     const button = (text: string, onclick: () => void) => h('button', { type: 'button', onclick }, text);
     const local = button('Offline vs AI', () => this.offline());
-    const online = button('Online Multiplayer', () => this.select());
+    const locked = !isMultiplayerEnabled();
+    const online = locked
+      ? h('button', { type: 'button', class: 'mp-locked', disabled: true, 'aria-disabled': 'true', title: 'Online Multiplayer — Coming Soon' },
+          h('span', null, 'Online Multiplayer'), h('small', null, frag(ICON.lock), 'Coming Soon'))
+      : button('Online Multiplayer', () => this.select());
     const input = h('input', { 'aria-label': 'Private room code', placeholder: 'Code', maxlength: 6,
       autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false' });
     const join = () => {
@@ -100,7 +112,7 @@ export class Rooms {
     let key = '';
     const update = () => {
       const a = this.arena.online;
-      const selected = this.c.profile.online;
+      const selected = !locked && this.c.profile.online;
       const count = !a?.ready ? undefined : a.latest().phase === 'lobby' ? a.queued : a.humans;
       const next = [selected, this.busy, this.notice, a?.roomId, a?.status, count, a?.ping].join('|');
       if (key === next) return;

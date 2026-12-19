@@ -1,5 +1,6 @@
 // Persisted local settings + guest profile (localStorage). Not a server profile.
 import { resolveMap, type MapId } from '../shared/theme';
+import { isMultiplayerEnabled } from '../shared/features';
 import type { Quality } from '../render/contracts';
 import type { Cosmetics, ControlMode, Personality } from '../shared/types';
 import { CHARACTER_IDS, PERSONALITIES } from '../shared/types';
@@ -65,7 +66,7 @@ export function loadProfile(): Profile {
   const p = load<Profile>(PKEY);
   const c = p.cosmetics;
   return {
-    online: p.online === true,
+    online: p.online === true && isMultiplayerEnabled(),
     map: resolveMap(p.map),
     name: sanitizeName(p.name || '') || guestName(),
     cosmetics: {

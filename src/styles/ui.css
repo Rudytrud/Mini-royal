@@ -1484,6 +1484,10 @@ tr.is-pod3 .mr-rank { background: linear-gradient(180deg, #F5C28E, #D9894A 55%, 
 .mr-mp button, .mr-mp input { min-width: 0; min-height: 36px; padding: 6px 10px; border: 1px solid #50729a; border-radius: 7px; background: #20395d; font: 700 16px/1 var(--f-disp); color: white; }
 .mr-mp button:hover { border-color: var(--gold); }
 .mr-mp [role=group] button { flex: 1 1 auto; text-transform: uppercase; }
+.mr-mp .mp-locked { display: grid; justify-items: center; gap: 3px; padding: 5px 10px; background: linear-gradient(#203457f5,#101c34f5); border-color: #8db3df55; color: #bccde2; cursor: default; }
+.mr-mp .mp-locked:hover { border-color: #8db3df55; }
+.mr-mp .mp-locked small { display: inline-flex; align-items: center; gap: 4px; color: #ffda81; font: 700 10px/1 var(--f-ui); letter-spacing: .06em; }
+.mr-mp .mp-locked small .mr-ico { width: 11px; height: 11px; }
 .mr-mp [aria-pressed=true] { background: linear-gradient(#196759,#113f42); border-color: #83f5cf; color: #c4ffed; }
 .mr-mp .mp-actions { display: grid; gap: 6px; }
 .mp-actions > button { color: var(--gold-hi); background: linear-gradient(#34578a,#233d6e); }
