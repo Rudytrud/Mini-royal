@@ -71,6 +71,7 @@ export class Brain {
   private yieldT = 0;
   private stuckDest: Vec2 | null = null; private stuckD = 0;
   private sideT = 0; private sideX = 0; private sideZ = 0;
+  private holdSettled = false; private settledHold = false;
   private hurtAt = -10;
   private hurtBy = -1;
   private lastShotAt = -10;
@@ -498,7 +499,7 @@ export class Brain {
   private act(world: AiWorld, dt: number): FighterInput {
     const me = world.self, t = world.time, nav = getNav();
     const inp: FighterInput = { jump: false, seq: ++this.seq, moveX: 0, moveZ: 0, aim: this.aimCur, fire: false, reload: false, dodge: false, interact: false, heal: false, shield: false, switchSlot: -1 };
-    const g = this.goal;
+    const g = this.goal; this.settledHold = false;
     const tm = this.target >= 0 ? this.mem.get(this.target) : undefined;
     const tf = this.target >= 0 ? world.fighters[this.target] : undefined;
     const tVisible = !!(tm && tm.visible && tf && tf.alive && t - tm.t < 0.4);
@@ -580,8 +581,16 @@ export class Brain {
         break;
       case 'heal': break;
       case 'hold':
-        if (g.pos && dist(me.pos, g.pos) > 1.5) goTo(g.pos, 1.0);
-        else if (!tm) { this.aimCur += dt * 0.6 * (this.id % 2 ? 1 : -1); } // scan around
+        // Hysteresis around the 1.5 m "at my hold spot" radius: once there, stay settled until pushed/drifted
+        // clearly away (> 2.4 m). Otherwise personal-space drift nudges the bot just past 1.5 m, it walks back
+        // inside, gets nudged out again... every tick (visible jitter).
+        if (g.pos) {
+          const hd = dist(me.pos, g.pos);
+          if (this.holdSettled) { if (hd > 2.4) this.holdSettled = false; }
+          else if (hd <= 1.5) this.holdSettled = true;
+          if (!this.holdSettled) goTo(g.pos, 1.0);
+          else { this.settledHold = true; if (!tm) this.aimCur += dt * 0.6 * (this.id % 2 ? 1 : -1); }
+        }
         break;
     }
 
@@ -594,11 +603,14 @@ export class Brain {
     if (g.kind === 'heal' && !inp.heal && !inp.shield && me.healT <= 0) this.thinkT = Math.min(this.thinkT, 0.05);
 
     // ---- doorway etiquette: if someone is already in/at the door I'm heading through, wait a moment
+    let holdingDoor = false;
     if (wantMove && g.kind !== 'retreat' && g.kind !== 'engage' && !(t - this.hurtAt < 2)) {
       let yieldNow = false;
       for (const d of DOORS) {
         const dm = Math.hypot(d.x - me.pos.x, d.z - me.pos.z);
-        if (dm > 3.2 || dm < 0.6) continue;
+        // Hysteresis: once waiting at a door, keep considering it until a bit farther out (3.8 m). Without it a
+        // waiting bot that drifts a few cm past 3.2 m stops waiting, walks back in, waits again... every tick.
+        if (dm > (this.yieldT > 0 ? 3.8 : 3.2) || dm < 0.6) continue;
         // am I moving toward this door?
         if ((d.x - me.pos.x) * mx + (d.z - me.pos.z) * mz < 0) continue;
         for (const o of world.fighters) {
@@ -608,7 +620,7 @@ export class Brain {
         }
         if (yieldNow) break;
       }
-      if (yieldNow && this.yieldT < 1.5) { this.yieldT += dt; mx = 0; mz = 0; wantMove = false; this.stuckT = t; }
+      if (yieldNow && this.yieldT < 1.5) { this.yieldT += dt; mx = 0; mz = 0; wantMove = false; holdingDoor = true; this.stuckT = t; }
       else if (!yieldNow) this.yieldT = Math.max(0, this.yieldT - dt * 2);
     }
     // ---- stuck detection & recovery
@@ -635,7 +647,8 @@ export class Brain {
     }
 
     // ---- early-game personal space: drift away from nearby enemies we're not fighting
-    if (g.kind !== 'engage' && g.kind !== 'chase' && !(t - this.hurtAt < 3) && (t < 60 || this.personality !== 'aggressive')) {
+    // (not while deliberately waiting at a doorway: the push would shove the waiting bot back out of range)
+    if (!holdingDoor && !this.settledHold && g.kind !== 'engage' && g.kind !== 'chase' && !(t - this.hurtAt < 3) && (t < 60 || this.personality !== 'aggressive')) {
       let ax = 0, az = 0;
       for (const id of this.visible) {
         const m = this.mem.get(id); if (!m) continue;
@@ -733,7 +746,14 @@ export class Brain {
   private follow(me: FighterState, p: Vec2, paths: AiWorld['paths']): Vec2 | null {
     const nav = getNav();
     this.pathAge += 1;
-    const need = !this.path || !this.pathDest || dist(this.pathDest, p) > 2.5 || this.pathAge > 200;
+    // A cached path can end short of the current destination: e.g. the bot reached a loot item and the
+    // goal switched to another item < 2.5 m away, so pathDest barely moved and the old path (ending on the
+    // spot where the bot now stands) was kept. Following that stale end point makes the bot stand still,
+    // get nudged away by avoidance, walk back, and repeat every tick — visible as rapid jitter/rubber-banding.
+    // If we are at the end of the path but still meaningfully away from the destination, repath.
+    const staleEnd = !!this.path && this.path.length > 0 && this.pathI >= this.path.length - 1
+      && dist(me.pos, this.path[this.path.length - 1]) < 0.7 && dist(this.path[this.path.length - 1], p) > 0.45 && dist(me.pos, p) > 0.45;
+    const need = !this.path || !this.pathDest || dist(this.pathDest, p) > 2.5 || this.pathAge > 200 || staleEnd;
     if (need && !paths.hasBudget) {
       // over this tick's pathfinding budget: keep the old path, or head straight there if the way is clear
       if (!this.path) { if (!nav.lineWalkable(me.pos.x, me.pos.z, p.x, p.z)) return null; const dx = p.x - me.pos.x, dz = p.z - me.pos.z, l = Math.hypot(dx, dz) || 1; return { x: dx / l, z: dz / l }; }
