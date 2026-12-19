@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<title>OVERRUN 5-Game Tournament</title>
+<link rel="icon" href="/overrun/assets/overrun-emblem.png">
+<link rel="preload" href="/overrun/assets/inter-bold.ttf" as="font" type="font/ttf" crossorigin>
+<script>try{if(localStorage.getItem('overrun-theme')==='winter')document.documentElement.dataset.theme='winter'}catch(e){}</script>
+<link rel="stylesheet" href="/overrun/style.css">
+<link rel="stylesheet" href="/src/tournament/style.css">
+<script type="module" src="/src/tournament/main.ts"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="topbar">
+  <div class="nav-shell">
+    <a href="/" class="wordmark" aria-label="OVERRUN home"><span class="brand-icon"><img src="/overrun/assets/overrun-emblem.png" alt=""></span><span>OVERRUN</span></a>
+    <nav id="site-nav" aria-label="Main navigation"><a href="#signup">Sign up</a><a href="#rules">Scoring</a><a href="#standings">Leaderboard</a></nav>
+    <div class="header-right"><button type="button" class="theme-toggle" id="theme-toggle" role="switch" aria-label="Christmas winter theme" aria-checked="false"><span class="theme-flake" aria-hidden="true">❄</span><span>Winter</span><span class="theme-track" aria-hidden="true"><i></i></span></button><a class="pill primary header-play" href="/play.html">Play now</a><button class="menu" id="menu" aria-label="Open navigation" aria-expanded="false" aria-controls="site-nav"><span></span><span></span></button></div>
+  </div>
+</header>
+
+<main id="main">
+  <section class="intro">
+    <div>
+      <span id="status">COMING SOON — REGISTRATION NOT OPEN YET</span>
+      <h1>OVERRUN <span>5-GAME</span> TOURNAMENT</h1>
+      <p>Compete across 5 games. Earn points every match based on where you finish on the leaderboard—highest total after Game 5 wins.</p>
+      <strong id="count">Registration opens soon</strong>
+    </div>
+    <div class="fighters" aria-hidden="true"></div>
+  </section>
+
+  <div class="cards">
+    <section id="signup">
+      <div id="confirmation" hidden role="status">
+        <h2>You're Registered!</h2>
+        <p id="player"></p>
+        <a class="text-link" href="#standings">View leaderboard ↓</a>
+      </div>
+      <form id="registration" method="post" autocomplete="off">
+        <h2>Sign up</h2>
+        <p id="locked">Coming Soon — Registration Not Open Yet</p>
+        <fieldset disabled>
+          <label>Player Name / In-Game Handle
+            <input name="displayName" required minlength="2" maxlength="24" placeholder="2–24 characters">
+          </label>
+          <label>X / Twitter Handle <small>Optional</small>
+            <input name="xHandle" placeholder="@handle" autocapitalize="none" spellcheck="false">
+          </label>
+          <label>Solana Wallet <small>Optional — kept private</small>
+            <input name="wallet" placeholder="Wallet address" autocapitalize="none" spellcheck="false">
+          </label>
+          <p id="error" role="alert"></p>
+          <button class="pill primary" disabled>Registration Opening Soon</button>
+        </fieldset>
+      </form>
+    </section>
+
+    <section id="rules">
+      <h2>5-game scoring</h2>
+      <table aria-label="Points per match">
+        <thead><tr><th>Placement</th><th>Points</th></tr></thead>
+        <tbody id="tiers"></tbody>
+      </table>
+      <h3>How players are ranked</h3>
+      <ol>
+        <li>Highest total points</li>
+        <li>Best single-game finish</li>
+        <li>Earliest registration</li>
+      </ol>
+    </section>
+
+    <section id="standings">
+      <h2>Tournament leaderboard</h2>
+      <p id="empty">Leaderboard will go live once registration opens.</p>
+      <div id="roster" hidden>
+        <p>G1–G5 show each player’s placement. A dash means they haven’t played that game.</p>
+        <div class="scroll" tabindex="0" role="region" aria-label="Tournament results">
+          <table>
+            <thead><tr><th>Rank</th><th>Player</th><th>G1</th><th>G2</th><th>G3</th><th>G4</th><th>G5</th><th>Total Points</th></tr></thead>
+            <tbody id="entries"></tbody>
+          </table>
+        </div>
+      </div>
+      <p id="offline" hidden role="status">Couldn’t refresh the standings. Retrying shortly.</p>
+    </section>
+  </div>
+</main>
+</body>
+</html>

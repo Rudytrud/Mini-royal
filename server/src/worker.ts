@@ -2,6 +2,9 @@ import { CODE_CHARS, inviteLink, normalizeRoom, publicMap } from '../../src/net/
 import { resolveMap, type MapId } from '../../src/shared/theme';
 import { RoomHost } from './room-host';
 
+import { TOURNAMENT_ID } from '../../src/shared/tournament';
+export { TournamentDO } from './tournament-do';
+
 const upgrading = (req: Request) => req.headers.get('Upgrade')?.toLowerCase() === 'websocket';
 
 export class ArenaRoom {
@@ -51,11 +54,27 @@ const allowed = /^(?:https:\/\/(?:(?:www\.)?(?:zerosum\.fun|overrun\.live)|(?:[a
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const origin = req.headers.get('Origin');
-    if (origin !== null && !allowed.test(origin)) return new Response('Forbidden', { status: 403 });
+    if (origin !== null && !allowed.test(origin)) {
+      return new Response('Forbidden', { status: 403, headers: { Vary: 'Origin', 'Cache-Control': 'no-store' } });
+    }
     const headers = new Headers({ Vary: 'Origin', 'Cache-Control': 'no-store' });
     if (origin) headers.set('Access-Control-Allow-Origin', origin);
     const json = (body: unknown, status = 200) => Response.json(body, { headers, status });
     const url = new URL(req.url);
+    if (url.pathname === '/api/tournament' || url.pathname.startsWith('/api/tournament/')) {
+      headers.set('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
+      headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Tournament-Admin');
+      headers.set('Access-Control-Max-Age', '86400');
+      if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers });
+      try {
+        const tournament = env.TOURNAMENT.get(env.TOURNAMENT.idFromName(TOURNAMENT_ID));
+        const response = await tournament.fetch(req);
+        headers.set('Content-Type', 'application/json');
+        return new Response(response.body, { status: response.status, headers });
+      } catch {
+        return json({ error: 'Tournament temporarily unavailable' }, 503);
+      }
+    }
     const map = resolveMap(url.searchParams.get('map'));
     const stub = (room: string) => env.ROOMS.get(env.ROOMS.idFromName(room));
     if (req.method !== 'GET' && !(req.method === 'POST' && url.pathname === '/private')) {

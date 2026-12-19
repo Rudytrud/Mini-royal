@@ -32,3 +32,10 @@ export const modeMeta = {
   squads: { name: 'Team Games', description: 'Eight squads of four fight for the island.', tag: 'Coming Soon' },
   apocalypse: { name: 'Christmas Apocalypse', description: 'Eight survivors face the horde in a four-minute blizzard.', tag: 'Coming Soon' },
 };
+
+export const TOURNAMENT_RELEASE: ModeRelease = 'teaser';
+let tournamentPreview = env.VITE_ENABLE_TOURNAMENT_PREVIEW === 'true';
+export function setTournamentPreviewForTests(on: boolean) { tournamentPreview = on; }
+export function isTournamentEnabled(): boolean {
+  return tournamentPreview || TOURNAMENT_RELEASE === 'enabled';
+}

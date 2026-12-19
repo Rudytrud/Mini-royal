@@ -9,6 +9,7 @@ export default defineConfig({
     assetsInlineLimit: 8192,
     rollupOptions: {
       input: {
+        tournament: resolve('tournament.html'),
         main: resolve('index.html'),
         play: resolve('play.html'),
         broadcast: resolve('broadcast.html'),

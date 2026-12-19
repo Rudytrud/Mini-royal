@@ -12,7 +12,10 @@ await mkdir(dist, { recursive: true });
 await writeFile(new URL('worker.js', dist), bundle.contents);
 await writeFile(new URL('metadata.json', dist), JSON.stringify({
   main_module: 'worker.js', compatibility_date: '2025-09-01',
-  bindings: [{ type: 'durable_object_namespace', name: 'ROOMS', class_name: 'ArenaRoom' }],
-  migrations: { new_tag: 'v1', new_sqlite_classes: ['ArenaRoom'] },
+  bindings: [
+    { type: 'durable_object_namespace', name: 'ROOMS', class_name: 'ArenaRoom' },
+    { type: 'durable_object_namespace', name: 'TOURNAMENT', class_name: 'TournamentDO' },
+  ],
+  migrations: { old_tag: 'v1', new_tag: 'v2', new_sqlite_classes: ['TournamentDO'] },
 }, null, 2));
 console.log('Worker bundle:', bundle.contents.length, 'bytes');

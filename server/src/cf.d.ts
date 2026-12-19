@@ -5,6 +5,9 @@ interface DurableObjectState {
   };
 }
 interface Env {
+  TOURNAMENT: Env['ROOMS'];
+  TOURNAMENT_REGISTRATION_OPEN?: string;
+  TOURNAMENT_ADMIN_SECRET?: string;
   ROOMS: {
     idFromName(name: string): unknown;
     get(id: unknown): { fetch(req: Request): Promise<Response> };
