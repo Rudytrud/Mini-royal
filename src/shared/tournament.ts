@@ -2,6 +2,7 @@ export const TOURNAMENT_ID = 'overrun-series-1';
 export const TOURNAMENT_NAME = 'OVERRUN 5-Game Tournament';
 export const TOURNAMENT_TOTAL_GAMES = 5;
 export const TOURNAMENT_MAX_PLAYERS_PER_MATCH = 32;
+export const TOURNAMENT_REGISTRATION_DEADLINE = 'Monday, Dec 21 (12/21)';
 
 export const TOURNAMENT_SCORING_TIERS = [
   { from: 1, to: 1, points: 25 },
@@ -82,6 +83,7 @@ export interface TournamentApiResponse {
   name: string;
   status: 'coming_soon' | 'registration_open' | 'live' | 'completed';
   registrationOpen: boolean;
+  registrationDeadline?: string;
   totalGames: typeof TOURNAMENT_TOTAL_GAMES;
   scoring: typeof TOURNAMENT_SCORING_TIERS;
   totalRegistered: number;

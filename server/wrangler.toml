@@ -17,3 +17,7 @@ class_name = "TournamentDO"
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["TournamentDO"]
+
+[vars]
+# Set to "false" to close tournament registration.
+TOURNAMENT_REGISTRATION_OPEN = "true"

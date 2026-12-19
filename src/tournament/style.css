@@ -81,3 +81,15 @@ ol { padding-left: 20px; font-size: 14px; margin: 8px 0 0; }
   .fighters { width: 110%; margin-left: -5%; }
   .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
 }
+.deadline { display: block; margin: 14px 0 0; font-weight: 700; font-size: clamp(15px, 2vw, 18px); color: var(--ink); }
+.deadline-card { margin: 0 0 8px; font-size: 14px; }
+.deadline-card strong { color: var(--orange-text); }
+.lead { font-size: 15px; line-height: 1.55; margin: 0 0 14px; }
+.lead strong { color: var(--ink); }
+.anchor { display: block; position: relative; top: -80px; visibility: hidden; }
+.wide { grid-column: 1 / -1; }
+.rules-list { list-style: none; padding: 0; counter-reset: rule; display: grid; gap: 12px; }
+.rules-list li { counter-increment: rule; position: relative; padding: 12px 14px 12px 48px; border: 1px solid var(--line); border-radius: 14px; line-height: 1.5; font-size: 15px; }
+.rules-list li::before { content: counter(rule); position: absolute; left: 12px; top: 12px; width: 26px; height: 26px; border-radius: 50%; background: var(--orange); color: #111; font-weight: 700; display: grid; place-items: center; font-size: 13px; }
+.rules-list strong { color: var(--ink); }
+@media (min-width: 800px) { .rules-list { grid-template-columns: 1fr 1fr; } .rules-list li:last-child { grid-column: 1 / -1; } }

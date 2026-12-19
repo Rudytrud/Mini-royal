@@ -33,7 +33,7 @@ export const modeMeta = {
   apocalypse: { name: 'Christmas Apocalypse', description: 'Eight survivors face the horde in a four-minute blizzard.', tag: 'Coming Soon' },
 };
 
-export const TOURNAMENT_RELEASE: ModeRelease = 'teaser';
+export const TOURNAMENT_RELEASE: ModeRelease = 'enabled';
 let tournamentPreview = env.VITE_ENABLE_TOURNAMENT_PREVIEW === 'true';
 export function setTournamentPreviewForTests(on: boolean) { tournamentPreview = on; }
 export function isTournamentEnabled(): boolean {

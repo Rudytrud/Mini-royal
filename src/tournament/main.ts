@@ -60,7 +60,7 @@ function updateForm() {
   fields.disabled = submit.disabled = !open || saving;
   submit.textContent = saving ? 'Registering…' : open ? 'Register' : 'Registration Opening Soon';
   byId('locked').hidden = open;
-  byId('status').textContent = open ? 'REGISTRATION OPEN' : 'COMING SOON — REGISTRATION NOT OPEN YET';
+  byId('status').textContent = open ? 'REGISTRATION OPEN — REGISTER BY MONDAY, DEC 21 (12/21)' : 'COMING SOON — REGISTRATION NOT OPEN YET';
 }
 
 function playerName(entry: PublicTournamentEntry) {

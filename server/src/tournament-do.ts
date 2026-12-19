@@ -1,5 +1,5 @@
 import {
-  TOURNAMENT_ID, TOURNAMENT_NAME, TOURNAMENT_SCORING_TIERS, TOURNAMENT_TOTAL_GAMES,
+  TOURNAMENT_ID, TOURNAMENT_NAME, TOURNAMENT_REGISTRATION_DEADLINE, TOURNAMENT_SCORING_TIERS, TOURNAMENT_TOTAL_GAMES,
   TOURNAMENT_MAX_PLAYERS_PER_MATCH, computeEntryScores, normalizeDisplayName,
   normalizeXHandle, pointsForPlacement, sortTournamentEntries, validateSolanaWallet,
   type PublicTournamentEntry, type TournamentApiResponse,
@@ -26,7 +26,8 @@ export class TournamentDO {
 
   async fetch(req: Request): Promise<Response> {
     const { pathname } = new URL(req.url);
-    const registrationOpen = this.env.TOURNAMENT_REGISTRATION_OPEN === 'true';
+    // Registration is open unless explicitly closed with TOURNAMENT_REGISTRATION_OPEN = 'false'.
+    const registrationOpen = this.env.TOURNAMENT_REGISTRATION_OPEN !== 'false';
     if (pathname === '/api/tournament' && req.method === 'GET') {
       const entries = leaderboard(await this.load());
       const played = Array.from({ length: TOURNAMENT_TOTAL_GAMES }, (_, i) =>
@@ -35,6 +36,7 @@ export class TournamentDO {
         : registrationOpen ? 'registration_open' : 'coming_soon';
       return Response.json({
         id: TOURNAMENT_ID, name: TOURNAMENT_NAME, status, registrationOpen,
+        registrationDeadline: TOURNAMENT_REGISTRATION_DEADLINE,
         totalGames: TOURNAMENT_TOTAL_GAMES, scoring: TOURNAMENT_SCORING_TIERS,
         totalRegistered: entries.length, entries,
       } satisfies TournamentApiResponse);

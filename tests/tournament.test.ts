@@ -33,11 +33,11 @@ for (const empty of [null, undefined, ' ']) {
   assert.equal(normalizeXHandle(empty), null);
   assert.equal(validateSolanaWallet(empty), null);
 }
-assert.equal(isTournamentEnabled(), false);
+// The tournament is released (registration open) by default.
+assert.equal(isTournamentEnabled(), true);
 setTournamentPreviewForTests(true);
 assert.equal(isTournamentEnabled(), true);
 setTournamentPreviewForTests(false);
-assert.equal(isTournamentEnabled(), false);
 
 async function integration() {
   const db = new Map<string, unknown>();
@@ -88,16 +88,23 @@ async function integration() {
   for (const method of ['OPTIONS', 'GET', 'POST']) {
     await request(method, '/register', 403, undefined, { Origin: 'https://overrun.live.evil.test' });
   }
-  for (const flag of [undefined, 'false']) {
-    env.TOURNAMENT_REGISTRATION_OPEN = flag;
+  // Closed state is still reachable by explicitly setting the flag to 'false'.
+  env.TOURNAMENT_REGISTRATION_OPEN = 'false';
+  {
     const data = await get();
     assert.equal(data.status, 'coming_soon');
     assert.equal(data.registrationOpen, false);
     assert.deepEqual(data.scoring, TOURNAMENT_SCORING_TIERS);
     assert.equal((await register(403, '{')).error, 'Tournament registration is not open yet');
   }
-  env.TOURNAMENT_REGISTRATION_OPEN = 'true';
-  assert.equal((await get()).status, 'registration_open');
+  // Open by default when the flag is unset, and when explicitly 'true'.
+  for (const flag of [undefined, 'true']) {
+    env.TOURNAMENT_REGISTRATION_OPEN = flag;
+    const data = await get();
+    assert.equal(data.status, 'registration_open');
+    assert.equal(data.registrationOpen, true);
+    assert.equal(data.registrationDeadline, 'Monday, Dec 21 (12/21)');
+  }
   for (const invalid of ['{', null, {}, { displayName: 5 }, { displayName: 'A' },
     { displayName: 'Ace', wallet: 'invalid' }, { displayName: 'Ace', xHandle: [] }]) {
     assert.ok((await register(400, invalid)).error);

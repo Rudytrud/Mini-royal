@@ -17,7 +17,7 @@
 <header class="topbar">
   <div class="nav-shell">
     <a href="/" class="wordmark" aria-label="OVERRUN home"><span class="brand-icon"><img src="/overrun/assets/overrun-emblem.png" alt=""></span><span>OVERRUN</span></a>
-    <nav id="site-nav" aria-label="Main navigation"><a href="#signup">Sign up</a><a href="#rules">Scoring</a><a href="#standings">Leaderboard</a></nav>
+    <nav id="site-nav" aria-label="Main navigation"><a href="#signup">Sign up</a><a href="#scoring">Scoring</a><a href="#gameplay">Rules</a><a href="#standings">Leaderboard</a></nav>
     <div class="header-right"><button type="button" class="theme-toggle" id="theme-toggle" role="switch" aria-label="Christmas winter theme" aria-checked="false"><span class="theme-flake" aria-hidden="true">❄</span><span>Winter</span><span class="theme-track" aria-hidden="true"><i></i></span></button><a class="pill primary header-play" href="/play.html">Play now</a><button class="menu" id="menu" aria-label="Open navigation" aria-expanded="false" aria-controls="site-nav"><span></span><span></span></button></div>
   </div>
 </header>
@@ -25,7 +25,8 @@
 <main id="main">
   <section class="intro">
     <div>
-      <span id="status">COMING SOON — REGISTRATION NOT OPEN YET</span>
+      <span id="status">REGISTRATION OPEN</span>
+      <p class="deadline" id="deadline">Register by Monday, Dec 21 (12/21)</p>
       <h1>OVERRUN <span>5-GAME</span> TOURNAMENT</h1>
       <p>Compete across 5 games. Earn points every match based on where you finish on the leaderboard—highest total after Game 5 wins.</p>
       <strong id="count">Registration opens soon</strong>
@@ -42,8 +43,9 @@
       </div>
       <form id="registration" method="post" autocomplete="off">
         <h2>Sign up</h2>
-        <p id="locked">Coming Soon — Registration Not Open Yet</p>
-        <fieldset disabled>
+        <p class="deadline-card"><strong>Register by Monday, Dec 21 (12/21).</strong> Use the exact in-game display name you will play under. One entry per player.</p>
+        <p id="locked" hidden>Coming Soon — Registration Not Open Yet</p>
+        <fieldset>
           <label>Player Name / In-Game Handle
             <input name="displayName" required minlength="2" maxlength="24" placeholder="2–24 characters">
           </label>
@@ -54,28 +56,43 @@
             <input name="wallet" placeholder="Wallet address" autocapitalize="none" spellcheck="false">
           </label>
           <p id="error" role="alert"></p>
-          <button class="pill primary" disabled>Registration Opening Soon</button>
+          <button class="pill primary">Register</button>
         </fieldset>
       </form>
     </section>
 
-    <section id="rules">
-      <h2>5-game scoring</h2>
+    <section id="scoring">
+      <span id="rules" class="anchor" aria-hidden="true"></span>
+      <h2>How It Will Be Scored</h2>
+      <p class="lead">The OVERRUN tournament is a <strong>5-Game Series</strong>. Every registered player competes across <strong>5 consecutive games</strong>. After each game, players earn points based on their final placement on that game's leaderboard. Points accumulate across all 5 games, and the <strong>highest total after Game 5 wins</strong>.</p>
+      <h3>Points per placement (32-player match)</h3>
       <table aria-label="Points per match">
         <thead><tr><th>Placement</th><th>Points</th></tr></thead>
         <tbody id="tiers"></tbody>
       </table>
-      <h3>How players are ranked</h3>
+      <h3>Tiebreakers</h3>
+      <p class="lead">If players finish with the same total, ties are broken in this order:</p>
       <ol>
-        <li>Highest total points</li>
-        <li>Best single-game finish</li>
-        <li>Earliest registration</li>
+        <li>Highest Total Points</li>
+        <li>Best Single-Game Finish</li>
+        <li>Earliest Registration</li>
+      </ol>
+    </section>
+
+    <section id="gameplay" class="wide">
+      <h2>Rules of Gameplay</h2>
+      <ol class="rules-list">
+        <li><strong>Format:</strong> A 5-game Solo Royale series on a 32-fighter island. The last fighter standing wins each match.</li>
+        <li><strong>Registration:</strong> You must register before the Monday, Dec 21 (12/21) deadline using the exact in-game display name you will play under. One entry per player.</li>
+        <li><strong>Match Flow:</strong> Drop onto the island, loot weapons, armor and meds, and stay inside the shrinking storm zone. Your placement when you are eliminated (or 1st if you win the match) determines your points for that game.</li>
+        <li><strong>All 5 Games Count:</strong> Every game's placement points add to your cumulative tournament leaderboard score. Consistency across all 5 games matters as much as winning a single match.</li>
+        <li><strong>Fair Play:</strong> Solo play only. No teaming, collusion, exploits or alt accounts. Disconnecting mid-match counts as your placement at elimination.</li>
       </ol>
     </section>
 
     <section id="standings">
       <h2>Tournament leaderboard</h2>
-      <p id="empty">Leaderboard will go live once registration opens.</p>
+      <p id="empty">No players registered yet.</p>
       <div id="roster" hidden>
         <p>G1–G5 show each player’s placement. A dash means they haven’t played that game.</p>
         <div class="scroll" tabindex="0" role="region" aria-label="Tournament results">
