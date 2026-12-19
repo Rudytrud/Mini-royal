@@ -187,21 +187,4 @@
   menu.addEventListener('click',()=>{const open=nav.classList.toggle('open');menu.setAttribute('aria-expanded',String(open));menu.setAttribute('aria-label',open?'Close navigation':'Open navigation')});
   nav.querySelectorAll('a').forEach(a=>a.addEventListener('click',closeMenu));
   document.addEventListener('keydown',e=>{if(e.key==='Escape')closeMenu()});
-  const caCopy=document.querySelector('#ca-copy');
-  if(caCopy){
-    const caStatus=document.querySelector('#ca-status');
-    let caTimer=0;
-    const fallbackCopy=text=>{const ta=document.createElement('textarea');ta.value=text;ta.setAttribute('readonly','');ta.style.cssText='position:fixed;top:0;left:0;opacity:0';document.body.appendChild(ta);ta.select();ta.setSelectionRange(0,text.length);let ok=false;try{ok=document.execCommand('copy')}catch(e){}ta.remove();return ok};
-    caCopy.addEventListener('click',async()=>{
-      const text=caCopy.dataset.ca||'';
-      let ok=false;
-      try{await navigator.clipboard.writeText(text);ok=true}catch(e){ok=fallbackCopy(text)}
-      if(!ok)ok=fallbackCopy(text);
-      caCopy.textContent=ok?'Copied!':'Copy failed';
-      caCopy.dataset.copied=String(ok);
-      if(caStatus)caStatus.textContent=ok?'Contract address copied':'Could not copy contract address';
-      clearTimeout(caTimer);
-      caTimer=setTimeout(()=>{caCopy.textContent='Copy';delete caCopy.dataset.copied;if(caStatus)caStatus.textContent=''},1800);
-    });
-  }
 })();
